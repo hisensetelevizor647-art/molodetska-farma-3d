@@ -25,7 +25,7 @@ jobs:
 
       - name: Install web dependencies & build 3D game
         run: |
-          npm ci
+          npm ci --legacy-peer-deps
           npm run build
 
       - name: Copy built web game into Flutter assets
