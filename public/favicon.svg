@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14532d" />
+      <stop offset="55%" stop-color="#15803d" />
+      <stop offset="100%" stop-color="#0f291e" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+  <!-- Rounded Emblem Badge -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)" stroke="#facc15" stroke-width="5" />
+  <!-- Golden Sun & Rolling Fields -->
+  <circle cx="94" cy="34" r="14" fill="url(#gold)" opacity="0.92" />
+  <path d="M10 92 Q45 74 82 86 T118 82 L118 112 Q118 118 112 118 L16 118 Q10 118 10 112 Z" fill="#ca8a04" opacity="0.88" />
+  <path d="M10 102 Q52 88 94 98 T118 96 L118 112 Q118 118 112 118 L16 118 Q10 118 10 112 Z" fill="#166534" />
+  <!-- Iconic Tractor Silhouette (Yellow Cab + Green Hood + Wheels) -->
+  <rect x="26" y="54" width="38" height="22" rx="4" fill="#22c55e" stroke="#052e16" stroke-width="3" />
+  <rect x="33" y="42" width="6" height="14" rx="2" fill="#1f2937" />
+  <path d="M62 34 L94 34 L98 76 L62 76 Z" fill="#facc15" stroke="#052e16" stroke-width="3" stroke-linejoin="round" />
+  <rect x="68" y="40" width="22" height="18" rx="3" fill="#bae6fd" stroke="#052e16" stroke-width="2.5" />
+  <!-- Front & Rear Tractor Wheels -->
+  <circle cx="38" cy="84" r="13" fill="#18181b" stroke="#052e16" stroke-width="2.5" />
+  <circle cx="38" cy="84" r="6" fill="#facc15" />
+  <circle cx="84" cy="78" r="20" fill="#18181b" stroke="#052e16" stroke-width="3" />
+  <circle cx="84" cy="78" r="10" fill="#22c55e" stroke="#facc15" stroke-width="3" />
+  <circle cx="84" cy="78" r="3.5" fill="#18181b" />
+</svg>
