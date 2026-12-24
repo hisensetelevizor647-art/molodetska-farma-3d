@@ -128,6 +128,21 @@ class _GameWebViewScreenState extends State<GameWebViewScreen>
     return 'assets/www/$p';
   }
 
+  bool _isTextAsset(String path) {
+    final lower = path.toLowerCase();
+    return lower.endsWith('.html') ||
+        lower.endsWith('.htm') ||
+        lower.endsWith('.js') ||
+        lower.endsWith('.mjs') ||
+        lower.endsWith('.css') ||
+        lower.endsWith('.svg') ||
+        lower.endsWith('.json') ||
+        lower.endsWith('.webmanifest') ||
+        lower.endsWith('.txt') ||
+        lower.endsWith('.xml') ||
+        lower.endsWith('.map');
+  }
+
   String _guessMimeType(String path) {
     final lower = path.toLowerCase();
     if (lower.endsWith('.html') || lower.endsWith('.htm') || lower.endsWith('/')) {
@@ -143,7 +158,17 @@ class _GameWebViewScreenState extends State<GameWebViewScreen>
     }
     if (lower.endsWith('.png')) return 'image/png';
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
     if (lower.endsWith('.wasm')) return 'application/wasm';
+    if (lower.endsWith('.glb')) return 'model/gltf-binary';
+    if (lower.endsWith('.gltf')) return 'model/gltf+json';
+    if (lower.endsWith('.bin')) return 'application/octet-stream';
+    if (lower.endsWith('.woff2')) return 'font/woff2';
+    if (lower.endsWith('.woff')) return 'font/woff';
+    if (lower.endsWith('.mp3')) return 'audio/mpeg';
+    if (lower.endsWith('.ogg')) return 'audio/ogg';
+    if (lower.endsWith('.wav')) return 'audio/wav';
     return 'application/octet-stream';
   }
 
@@ -161,7 +186,7 @@ class _GameWebViewScreenState extends State<GameWebViewScreen>
       );
       return WebResourceResponse(
         contentType: _guessMimeType(assetKey),
-        contentEncoding: 'utf-8',
+        contentEncoding: _isTextAsset(assetKey) ? 'utf-8' : null,
         statusCode: 200,
         reasonPhrase: 'OK',
         headers: const {
@@ -221,6 +246,7 @@ class _GameWebViewScreenState extends State<GameWebViewScreen>
                 allowFileAccessFromFileURLs: true,
                 allowUniversalAccessFromFileURLs: true,
                 cacheEnabled: true,
+                useShouldInterceptRequest: true,
                 applicationNameForUserAgent: 'MolodetskaFarmaApp/1.0',
               ),
               onWebViewCreated: (controller) {

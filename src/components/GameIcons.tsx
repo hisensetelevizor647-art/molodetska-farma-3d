@@ -135,6 +135,49 @@ export function IconHorn({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
+export function IconHeadlights({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={`${base} ${className}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 12a6 6 0 0 1 6-6h2a6 6 0 0 1 0 12h-2a6 6 0 0 1-6-6Z" />
+      <path d="M16 7h5M16 12h6M16 17h5" />
+    </svg>
+  );
+}
+
+export function IconSteerLeft({ className = 'h-7 w-7' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={`${base} ${className}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="13.5" cy="12" r="7.2" />
+      <circle cx="13.5" cy="12" r="2.1" />
+      <path d="M13.5 4.8v5.1M13.5 14.1v5.1M6.3 12h5.1M15.6 12h5.1" />
+      <path d="M4.2 12 7 9.4M4.2 12 7 14.6" />
+    </svg>
+  );
+}
+
+export function IconSteerRight({ className = 'h-7 w-7' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={`${base} ${className}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="10.5" cy="12" r="7.2" />
+      <circle cx="10.5" cy="12" r="2.1" />
+      <path d="M10.5 4.8v5.1M10.5 14.1v5.1M3.3 12h5.1M12.6 12h5.1" />
+      <path d="M19.8 12 17 9.4M19.8 12 17 14.6" />
+    </svg>
+  );
+}
+
+export function IconSwitchCar({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={`${base} ${className}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 8h7l1.4-2h4.2L17 8h4" />
+      <path d="M4 8v6h16V8" />
+      <circle cx="7.5" cy="15.5" r="1.5" />
+      <circle cx="16.5" cy="15.5" r="1.5" />
+      <path d="M8 4H4M4 4l2 2M4 4l2-2M16 20h4M20 20l-2-2M20 20l-2 2" />
+    </svg>
+  );
+}
+
 export function IconCamera({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={`${base} ${className}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

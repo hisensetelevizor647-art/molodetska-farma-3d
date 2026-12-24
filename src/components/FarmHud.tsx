@@ -7,7 +7,22 @@ import {
   HIGHWAY_LOOP_WAYPOINTS,
 } from '../game/config';
 import { localizeBanner, localizeEntityName, TRANSLATIONS, type LanguageId } from '../game/i18n';
-import { IconClose, IconCrane, IconKeyboard, IconLightbulb, IconLog, IconRefresh, IconSaw, IconSettings } from './GameIcons';
+import {
+  IconCamera,
+  IconClose,
+  IconCrane,
+  IconHeadlights,
+  IconHorn,
+  IconKeyboard,
+  IconLightbulb,
+  IconLog,
+  IconRefresh,
+  IconSaw,
+  IconSettings,
+  IconSteerLeft,
+  IconSteerRight,
+  IconSwitchCar,
+} from './GameIcons';
 import {
   CAR_WASH_POS,
   FARM_BRIDGES,
@@ -1369,61 +1384,81 @@ export function FarmHud({
             className="pointer-events-auto fixed bottom-3 left-3 z-20 flex touch-none select-none flex-col items-start gap-2"
             onContextMenu={(e) => e.preventDefault()}
           >
-            {!isOnFoot && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onToggleLights();
-                  }}
-                  className={`flex h-9 w-9 items-center justify-center rounded-xl border text-sm shadow-lg ${
-                    ap.headlightsOn
-                      ? 'border-amber-300 bg-amber-400 text-stone-950'
-                      : 'border-white/25 bg-[#161411]/88 text-amber-200'
-                  }`}
-                >
-                  </button>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onHorn();
-                  }}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-[#161411]/88 text-sm text-white shadow-lg active:bg-amber-400 active:text-stone-950"
-                >
-                  </button>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onSetCameraMode(hud.cameraMode === 'thirdPerson' ? 'hood' : 'thirdPerson');
-                  }}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-[#161411]/88 text-sm text-cyan-200 shadow-lg active:bg-cyan-400 active:text-stone-950"
-                >
-                  </button>
-                {hasDoors && (
+            <div className="flex items-center gap-1.5">
+              {!isOnFoot && (
+                <>
                   <button
                     type="button"
                     tabIndex={-1}
+                    aria-label={t.lights}
                     onClick={(e) => {
                       e.currentTarget.blur();
-                      onToggleBodyPart('doors');
+                      onToggleLights();
                     }}
-                    className={`flex h-9 px-2 items-center justify-center rounded-xl border text-[10px] font-black shadow-lg ${
-                      bothDoorsOpen
-                        ? 'border-emerald-300 bg-emerald-400 text-stone-950'
-                        : 'border-white/25 bg-[#161411]/88 text-emerald-200'
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl border shadow-lg ${
+                      ap.headlightsOn
+                        ? 'border-amber-300 bg-amber-400 text-stone-950'
+                        : 'border-white/25 bg-[#161411]/88 text-amber-200'
                     }`}
                   >
-                    {t.doors}
+                    <IconHeadlights className="h-5 w-5" />
                   </button>
-                )}
-              </div>
-            )}
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t.horn}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onHorn();
+                    }}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-[#161411]/88 text-white shadow-lg active:bg-amber-400 active:text-stone-950"
+                  >
+                    <IconHorn className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t.cameraLabel}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onSetCameraMode(hud.cameraMode === 'thirdPerson' ? 'hood' : 'thirdPerson');
+                    }}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-[#161411]/88 text-cyan-200 shadow-lg active:bg-cyan-400 active:text-stone-950"
+                  >
+                    <IconCamera className="h-5 w-5" />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={t.switchAuto}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onCycleVehicle();
+                }}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-400/50 bg-emerald-950/90 text-emerald-200 shadow-lg active:bg-emerald-400 active:text-stone-950"
+              >
+                <IconSwitchCar className="h-5 w-5" />
+              </button>
+              {!isOnFoot && hasDoors && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onToggleBodyPart('doors');
+                  }}
+                  className={`flex h-9 px-2 items-center justify-center rounded-xl border text-[10px] font-black shadow-lg ${
+                    bothDoorsOpen
+                      ? 'border-emerald-300 bg-emerald-400 text-stone-950'
+                      : 'border-white/25 bg-[#161411]/88 text-emerald-200'
+                  }`}
+                >
+                  {t.doors}
+                </button>
+              )}
+            </div>
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
@@ -1440,9 +1475,9 @@ export function FarmHud({
                   onTouchInput({ steer: 0 });
                 }}
                 onPointerCancel={() => onTouchInput({ steer: 0 })}
-                className="flex h-15 w-15 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-2xl font-black text-white shadow-2xl backdrop-blur-sm active:border-amber-400 active:bg-amber-500 active:text-stone-950"
+                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-white shadow-2xl backdrop-blur-sm active:border-amber-400 active:bg-amber-500 active:text-stone-950"
               >
-                ◀
+                <IconSteerLeft className="h-9 w-9" />
               </button>
               <button
                 type="button"
@@ -1459,9 +1494,9 @@ export function FarmHud({
                   onTouchInput({ steer: 0 });
                 }}
                 onPointerCancel={() => onTouchInput({ steer: 0 })}
-                className="flex h-15 w-15 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-2xl font-black text-white shadow-2xl backdrop-blur-sm active:border-amber-400 active:bg-amber-500 active:text-stone-950"
+                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-white shadow-2xl backdrop-blur-sm active:border-amber-400 active:bg-amber-500 active:text-stone-950"
               >
-                ▶
+                <IconSteerRight className="h-9 w-9" />
               </button>
             </div>
           </div>
