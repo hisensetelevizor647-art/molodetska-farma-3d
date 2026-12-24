@@ -47,7 +47,7 @@ type BucketKey =
   | 'doorL'
   | 'doorR';
 
-type MatKind = 'paint' | 'rimYellow' | 'rimBlack' | 'glass' | 'headlight' | 'taillight' | 'turnL' | 'turnR' | 'orig';
+type MatKind = 'paint' | 'rimYellow' | 'glass' | 'headlight' | 'taillight' | 'turnL' | 'turnR' | 'orig';
 
 interface MergedPart {
   geometry: THREE.BufferGeometry;
@@ -119,7 +119,6 @@ function classifyMaterial(
     bucket === 'wheelRR';
   // Keep authentic John Deere yellow rims on all 4 wheels (rear dish uses ID1020, front dish uses ID2547, accents use ID648)
   if (isWheel && (n === 'id648' || n === 'id1020' || n === 'id2547')) {
-    if (bucket === 'wheelFR') return { matKind: 'rimBlack', matKey: 'rimBlack' };
     return { matKind: 'rimYellow', matKey: 'rimYellow' };
   }
   if (PAINT_MAT_NAMES.has(n)) return { matKind: 'paint', matKey: 'paint' };
@@ -680,17 +679,6 @@ export function buildJohnDeereFromGlb(
     }),
   );
 
-  const rimBlackMat = track(
-    new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(0x111111),
-      roughness: 0.34,
-      metalness: 0.16,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.22,
-      side: THREE.DoubleSide,
-    }),
-  );
-
   // Translucent tinted cab glass so farmer & interior are clearly visible
   const glassMat = track(
     new THREE.MeshPhysicalMaterial({
@@ -797,8 +785,6 @@ export function buildJohnDeereFromGlb(
         return paintMaterial;
       case 'rimYellow':
         return rimYellowMat;
-      case 'rimBlack':
-        return rimBlackMat;
       case 'glass':
         return glassMat;
       case 'headlight':
