@@ -1,6 +1,7 @@
 import { ZOO_CATALOG } from '../game/config';
 import type { LanguageId } from '../game/i18n';
 import type { HudSnapshot } from '../game/types';
+import { IconClose } from './GameIcons';
 
 interface ZooShopModalProps {
   hud: HudSnapshot;
@@ -27,6 +28,9 @@ const ZOO_UI: Record<
     needTrailer: string;
     sellBack: string;
     noAnimals: string;
+    subtitle: string;
+    loadTrailerTip: string;
+    needTrailerTip: string;
   }
 > = {
   uk: {
@@ -43,6 +47,9 @@ const ZOO_UI: Record<
     needTrailer: 'Потрібен скотовоз [G]',
     sellBack: 'Продати назад',
     noAnimals: 'Немає в загоні',
+    subtitle: 'Купуйте або продавайте худобу назад (75% вартості) ·',
+    loadTrailerTip: 'Завантажити тварину у причеплений скотовоз Fliegl',
+    needTrailerTip: 'Причепіть Скотовоз-причіп Fliegl [G] з магазину техніки',
   },
   sk: {
     title: 'ZOOSHOP · TRH SO ZVIERATAMI',
@@ -58,6 +65,9 @@ const ZOO_UI: Record<
     needTrailer: 'Treba príves [G]',
     sellBack: 'Predať späť',
     noAnimals: 'Žiadne vo výbehu',
+    subtitle: 'Nakupujte alebo predávajte dobytok späť (75% ceny) ·',
+    loadTrailerTip: 'Naložiť zviera do pripojeného prívesu Fliegl',
+    needTrailerTip: 'Pripojte príves na dobytok Fliegl [G] z obchodu',
   },
   en: {
     title: 'ANIMAL MARKET · LIVESTOCK',
@@ -73,6 +83,9 @@ const ZOO_UI: Record<
     needTrailer: 'Need Livestock Trailer [G]',
     sellBack: 'Sell Back',
     noAnimals: 'None in pen',
+    subtitle: 'Buy or sell livestock back (75% value) ·',
+    loadTrailerTip: 'Load animal into attached Fliegl livestock trailer',
+    needTrailerTip: 'Attach the Fliegl livestock trailer [G] from the dealership',
   },
 };
 
@@ -107,7 +120,7 @@ export function ZooShopModal({
               {ui.title}
             </h2>
             <p className="mt-0.5 text-xs text-stone-300">
-              Купуйте або продавайте худобу назад (75% вартості) ·{' '}
+              {ui.subtitle}{' '}
               <span className="font-semibold text-amber-300">Fliegl</span> (+500 ₴).
             </p>
           </div>
@@ -123,7 +136,7 @@ export function ZooShopModal({
               onClick={onClose}
               className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-stone-200 transition hover:bg-white/20"
             >
-              ✕ [Esc]
+              <IconClose className="mr-1 h-3.5 w-3.5" /> [Esc]
             </button>
           </div>
         </div>
@@ -205,8 +218,8 @@ export function ZooShopModal({
                     disabled={!canAfford || !hasLivestockTrailer}
                     title={
                       hasLivestockTrailer
-                        ? 'Завантажити тварину у причеплений скотовоз Fliegl'
-                        : 'Причепіть Скотовоз-причіп Fliegl [G] з магазину техніки'
+                        ? ui.loadTrailerTip
+                        : ui.needTrailerTip
                     }
                     onClick={() => {
                       if (onBuyAnimal(animal.id, true)) onClose();

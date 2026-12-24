@@ -194,6 +194,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [initError, setInitError] = useState<string | null>(null);
   const [language, setLanguage] = useState<LanguageId>(() => loadSavedLanguage());
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
 
@@ -256,16 +257,22 @@ export default function App() {
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('autostart') === '1';
 
-    const manager = new FarmSceneManager(mount, {
-      autostart,
-      onHudUpdate: (snapshot) => setHud(snapshot),
-      onMutedChange: (m) => setMuted(m),
-      onContextLost: () => setContextLost(true),
-    });
-    managerRef.current = manager;
+    let manager: FarmSceneManager | null = null;
+    try {
+      manager = new FarmSceneManager(mount, {
+        autostart,
+        onHudUpdate: (snapshot) => setHud(snapshot),
+        onMutedChange: (m) => setMuted(m),
+        onContextLost: () => setContextLost(true),
+        onContextRestored: () => setContextLost(false),
+      });
+      managerRef.current = manager;
+    } catch (err) {
+      setInitError(err instanceof Error ? err.message : 'Не вдалося ініціалізувати 3D-рендер WebGL.');
+    }
 
     return () => {
-      manager.dispose();
+      manager?.dispose();
       managerRef.current = null;
     };
   }, []);
@@ -319,9 +326,20 @@ export default function App() {
         className="h-full w-full"
       />
 
-      {contextLost && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 text-center text-sm text-white">
-          Втрачено контекст WebGL. Оновіть сторінку для відновлення 3D-сцени.
+      {(contextLost || initError) && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/85 p-6 text-center text-sm text-white">
+          <p className="max-w-sm">
+            {initError
+              ? `Помилка запуску 3D-сцени: ${initError}`
+              : 'Втрачено контекст WebGL. Натисніть кнопку нижче для відновлення 3D-сцени.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="cursor-pointer rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-extrabold text-stone-950 shadow-lg active:scale-95"
+          >
+            Перезавантажити гру
+          </button>
         </div>
       )}
 
@@ -350,6 +368,7 @@ export default function App() {
           }}
           onToggleMute={() => managerRef.current?.toggleMute()}
           onResetVehicles={() => managerRef.current?.resetVehicles()}
+          onCraneInput={(patch) => managerRef.current?.setCraneInput(patch)}
           onEnterExitVehicle={() => managerRef.current?.toggleEnterExitVehicle()}
           onCycleVehicle={() => managerRef.current?.cycleToNextVehicle()}
           onTeleportToShop={() => managerRef.current?.teleportToShop()}
@@ -448,6 +467,7 @@ export default function App() {
             onToggleGps={() => managerRef.current?.toggleGpsNavigator()}
             onSaveGame={() => managerRef.current?.saveGameState(true)}
             onResetSave={() => managerRef.current?.resetSavedGame()}
+            onResetVehicles={() => managerRef.current?.resetVehicles()}
             onOpenElevators={() => {
               setShopOpen(false);
               setZooOpen(false);
@@ -489,7 +509,6 @@ export default function App() {
           language={language}
           onResume={() => managerRef.current?.setPhase('playing')}
           onSaveGame={() => managerRef.current?.saveGameState(true)}
-          onResetVehicles={() => managerRef.current?.resetVehicles()}
           onExitToTitle={() => managerRef.current?.setPhase('title')}
         />
       )}

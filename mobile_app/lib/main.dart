@@ -49,13 +49,14 @@ class GameWebViewScreen extends StatefulWidget {
 
 class _GameWebViewScreenState extends State<GameWebViewScreen>
     with WidgetsBindingObserver {
-  InAppLocalhostServer? _localhostServer;
-  InAppWebViewController? _webViewController;
+  static const String _gameEntryUrl =
+      'https://appassets.androidplatform.net/assets/www/index.html?mobile=1';
 
-  int _serverPort = 18080;
-  bool _serverReady = false;
+  InAppWebViewController? _webViewController;
+  Timer? _splashFallbackTimer;
+
   bool _pageLoaded = false;
-  double _loadProgress = 0.0;
+  double _loadProgress = 0.08;
   String? _errorMessage;
   DateTime? _lastBackPressed;
 
@@ -63,7 +64,18 @@ class _GameWebViewScreenState extends State<GameWebViewScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _startLocalServer();
+    _armSplashFallback();
+  }
+
+  void _armSplashFallback() {
+    _splashFallbackTimer?.cancel();
+    _splashFallbackTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted && !_pageLoaded && _errorMessage == null) {
+        setState(() {
+          _pageLoaded = true;
+        });
+      }
+    });
   }
 
   @override
@@ -73,70 +85,100 @@ class _GameWebViewScreenState extends State<GameWebViewScreen>
     }
   }
 
-  Future<void> _startLocalServer() async {
-    setState(() {
-      _errorMessage = null;
-      _serverReady = false;
-      _pageLoaded = false;
-      _loadProgress = 0.05;
-    });
-
-    // Try a few ports in case one is already bound
-    for (final port in [18080, 18081, 18082, 18083]) {
-      try {
-        final server = InAppLocalhostServer(
-          documentRoot: 'assets/www',
-          port: port,
-        );
-        await server.start();
-        if (!mounted) return;
-        setState(() {
-          _localhostServer = server;
-          _serverPort = port;
-          _serverReady = true;
-          _loadProgress = 0.2;
-        });
-        return;
-      } catch (_) {
-        // Try next port
-      }
-    }
-
-    if (!mounted) return;
-    setState(() {
-      _errorMessage = 'Не вдалося запустити локальний сервер гри.';
-    });
-  }
-
   @override
   void dispose() {
+    _splashFallbackTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _localhostServer?.close();
     WakelockPlus.disable();
     super.dispose();
   }
 
   Future<void> _reloadGame() async {
-    if (_localhostServer == null || !_serverReady) {
-      await _startLocalServer();
-      return;
-    }
     setState(() {
       _errorMessage = null;
       _pageLoaded = false;
       _loadProgress = 0.1;
     });
+    _armSplashFallback();
     await _webViewController?.loadUrl(
-      urlRequest: URLRequest(
-        url: WebUri('http://localhost:$_serverPort/index.html?mobile=1'),
-      ),
+      urlRequest: URLRequest(url: WebUri(_gameEntryUrl)),
     );
+  }
+
+  String _resolveAssetPath(String rawPath) {
+    var p = rawPath;
+    while (p.startsWith('/')) {
+      p = p.substring(1);
+    }
+    if (p.isEmpty ||
+        p == 'assets' ||
+        p == 'assets/www' ||
+        p == 'assets/www/') {
+      return 'assets/www/index.html';
+    }
+    if (p.startsWith('assets/www/')) {
+      return p;
+    }
+    if (p.startsWith('assets/')) {
+      return 'assets/www/$p';
+    }
+    if (p.startsWith('www/')) {
+      return 'assets/$p';
+    }
+    return 'assets/www/$p';
+  }
+
+  String _guessMimeType(String path) {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.html') || lower.endsWith('.htm') || lower.endsWith('/')) {
+      return 'text/html';
+    }
+    if (lower.endsWith('.js') || lower.endsWith('.mjs')) {
+      return 'application/javascript';
+    }
+    if (lower.endsWith('.css')) return 'text/css';
+    if (lower.endsWith('.svg')) return 'image/svg+xml';
+    if (lower.endsWith('.webmanifest') || lower.endsWith('.json')) {
+      return 'application/json';
+    }
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.wasm')) return 'application/wasm';
+    return 'application/octet-stream';
+  }
+
+  Future<WebResourceResponse?> _serveBundledAsset(WebResourceRequest request) async {
+    final url = request.url;
+    if (url.host != 'appassets.androidplatform.net') {
+      return null;
+    }
+    final assetKey = _resolveAssetPath(url.path);
+    try {
+      final data = await rootBundle.load(assetKey);
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      return WebResourceResponse(
+        contentType: _guessMimeType(assetKey),
+        contentEncoding: 'utf-8',
+        statusCode: 200,
+        reasonPhrase: 'OK',
+        headers: const {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+          'Access-Control-Allow-Headers': '*',
+          'Cache-Control': 'no-cache',
+        },
+        data: bytes,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final gameUrl = 'http://localhost:$_serverPort/index.html?mobile=1';
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -159,62 +201,69 @@ class _GameWebViewScreenState extends State<GameWebViewScreen>
         backgroundColor: const Color(0xFF0E1B12),
         body: Stack(
           children: [
-            if (_serverReady)
-              InAppWebView(
-                initialUrlRequest: URLRequest(url: WebUri(gameUrl)),
-                initialSettings: InAppWebViewSettings(
-                  javaScriptEnabled: true,
-                  domStorageEnabled: true,
-                  databaseEnabled: true,
-                  mediaPlaybackRequiresUserGesture: false,
-                  allowsInlineMediaPlayback: true,
-                  supportZoom: false,
-                  builtInZoomControls: false,
-                  displayZoomControls: false,
-                  useHybridComposition: true,
-                  hardwareAcceleration: true,
-                  transparentBackground: false,
-                  mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
-                  allowFileAccess: true,
-                  allowContentAccess: true,
-                  allowFileAccessFromFileURLs: true,
-                  allowUniversalAccessFromFileURLs: true,
-                  cacheEnabled: true,
-                  applicationNameForUserAgent: 'MolodetskaFarmaApp/1.0',
-                ),
-                onWebViewCreated: (controller) {
-                  _webViewController = controller;
-                },
-                onProgressChanged: (controller, progress) {
-                  if (!mounted) return;
-                  setState(() {
-                    _loadProgress = 0.2 + (progress / 100.0) * 0.8;
-                  });
-                },
-                onLoadStop: (controller, url) async {
-                  if (!mounted) return;
-                  // Slight delay so initial Three.js frame renders smoothly
-                  await Future<void>.delayed(const Duration(milliseconds: 350));
-                  if (!mounted) return;
-                  setState(() {
-                    _pageLoaded = true;
-                  });
-                },
-                onReceivedError: (controller, request, error) {
-                  if (request.isForMainFrame ?? false) {
-                    if (!mounted) return;
-                    setState(() {
-                      _errorMessage =
-                          'Помилка завантаження гри: ${error.description}';
-                    });
-                  }
-                },
-                onConsoleMessage: (controller, consoleMessage) {
-                  debugPrint(
-                    '[GameWebView ${consoleMessage.messageLevel}] ${consoleMessage.message}',
-                  );
-                },
+            InAppWebView(
+              initialUrlRequest: URLRequest(url: WebUri(_gameEntryUrl)),
+              initialSettings: InAppWebViewSettings(
+                javaScriptEnabled: true,
+                domStorageEnabled: true,
+                databaseEnabled: true,
+                mediaPlaybackRequiresUserGesture: false,
+                allowsInlineMediaPlayback: true,
+                supportZoom: false,
+                builtInZoomControls: false,
+                displayZoomControls: false,
+                useHybridComposition: true,
+                hardwareAcceleration: true,
+                transparentBackground: false,
+                mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
+                allowFileAccess: true,
+                allowContentAccess: true,
+                allowFileAccessFromFileURLs: true,
+                allowUniversalAccessFromFileURLs: true,
+                cacheEnabled: true,
+                applicationNameForUserAgent: 'MolodetskaFarmaApp/1.0',
               ),
+              onWebViewCreated: (controller) {
+                _webViewController = controller;
+              },
+              shouldInterceptRequest: (controller, request) async {
+                return _serveBundledAsset(request);
+              },
+              onProgressChanged: (controller, progress) {
+                if (!mounted) return;
+                setState(() {
+                  _loadProgress = 0.1 + (progress / 100.0) * 0.9;
+                });
+              },
+              onLoadStop: (controller, url) async {
+                if (!mounted) return;
+                await Future<void>.delayed(const Duration(milliseconds: 350));
+                if (!mounted) return;
+                _splashFallbackTimer?.cancel();
+                setState(() {
+                  _pageLoaded = true;
+                });
+              },
+              onRenderProcessGone: (controller, detail) async {
+                if (!mounted) return;
+                await _reloadGame();
+              },
+              onReceivedError: (controller, request, error) {
+                if (request.isForMainFrame ?? false) {
+                  if (!mounted) return;
+                  _splashFallbackTimer?.cancel();
+                  setState(() {
+                    _errorMessage =
+                        'Помилка завантаження гри: ${error.description}';
+                  });
+                }
+              },
+              onConsoleMessage: (controller, consoleMessage) {
+                debugPrint(
+                  '[GameWebView ${consoleMessage.messageLevel}] ${consoleMessage.message}',
+                );
+              },
+            ),
 
             // Branded loading overlay (prevents black screen during init)
             if (!_pageLoaded && _errorMessage == null)

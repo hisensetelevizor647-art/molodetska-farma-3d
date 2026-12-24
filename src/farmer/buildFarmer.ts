@@ -373,7 +373,16 @@ export function updateFarmerAnimation(
   if (mode === 'seated') {
     rig.shadowDisc.visible = false;
     // Tailored seated posture per vehicle so boots & knees ALWAYS stay inside each cabin's floor pan!
-    const isLowCar = vehicleKind === 'niva' || vehicleKind === 'uaz452';
+    const isLowCar =
+      vehicleKind === 'niva' ||
+      vehicleKind === 'uaz452' ||
+      vehicleKind === 'vaz_2101' ||
+      vehicleKind === 'vaz_2103' ||
+      vehicleKind === 'vaz_2104' ||
+      vehicleKind === 'vaz_2105' ||
+      vehicleKind === 'vaz_2106' ||
+      vehicleKind === 'vaz_2107' ||
+      vehicleKind === 'vis_2345';
     const isCompactTractor =
       vehicleKind === 't25' ||
       vehicleKind === 'mtz82' ||

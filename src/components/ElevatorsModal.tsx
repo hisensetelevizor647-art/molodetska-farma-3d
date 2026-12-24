@@ -1,6 +1,7 @@
 import { CROP_CATALOG, ELEVATORS } from '../game/config';
 import { OWN_STORAGE_SILO } from '../game/mapLayout';
 import type { CropKind, HudSnapshot, StorageCropKey } from '../game/types';
+import { IconRefresh, IconStar } from './GameIcons';
 
 interface ElevatorsModalProps {
   hud: HudSnapshot;
@@ -84,7 +85,7 @@ export function ElevatorsModal({
             </h2>
             <p className="mt-0.5 text-xs text-stone-300">
               Беріть зерно зі свого сховища (0% комісії) та везіть туди, де зараз{' '}
-              <span className="font-bold text-emerald-300">★ Найкраща ціна</span>! Ціни на кожному
+              <span className="inline-flex items-center gap-1 font-bold text-emerald-300"><IconStar /> Найкраща ціна</span>! Ціни на кожному
               елеваторі постійно змінюються.
             </p>
           </div>
@@ -232,7 +233,7 @@ export function ElevatorsModal({
                 Біржові ціни регіональних елеваторів (чистими на руки)
               </h3>
               <p className="text-[11px] text-stone-400">
-                Зеленим позначено ★ найкращу пропозицію для кожної культури прямо зараз.
+                Зеленим позначено <IconStar className="h-3 w-3 text-emerald-300" /> найкращу пропозицію для кожної культури прямо зараз.
               </p>
             </div>
             <button
@@ -244,7 +245,7 @@ export function ElevatorsModal({
               }}
               className="cursor-pointer rounded-lg border border-amber-400/45 bg-amber-950/60 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-amber-900"
             >
-              🔄 Оновити котирування
+              <IconRefresh className="mr-1 h-3.5 w-3.5" /> Оновити котирування
             </button>
           </div>
 
@@ -302,7 +303,7 @@ export function ElevatorsModal({
                           </div>
                           {isBest && (
                             <div className="text-[9px] font-black uppercase text-emerald-400">
-                              ★ Топ
+                              <IconStar className="mr-0.5 h-3 w-3" /> Топ
                             </div>
                           )}
                         </div>

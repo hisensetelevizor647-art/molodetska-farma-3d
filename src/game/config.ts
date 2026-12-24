@@ -1,3 +1,4 @@
+import type { ImplementKind, VehicleKind } from './types';
 import {
   BALE_DEPOT_POS,
   CAR_WASH_POS,
@@ -81,7 +82,7 @@ export const T25_SPECS = {
   rearAxleZ: -0.7,
   frontWheelRadius: 0.37,
   rearWheelRadius: 0.59,
-  rearHitchZ: -1.25,
+  rearHitchZ: -1.4,
 };
 
 export const TIME_OF_DAY_PRESETS: readonly {
@@ -578,29 +579,16 @@ export const SHOP_CATALOG: readonly ShopCatalogItem[] = [
     shopGroup: 'позашляховики',
   },
   {
-    id: 'shop_zaz_tavria',
-    kind: 'zaz_tavria',
-    category: 'vehicle',
-    name: 'ЗАЗ-1102 «Таврія»',
-    subtitle: 'Легендарний український 3-дверний хетчбек із Запоріжжя для міських вулиць',
-    defaultPaintId: 'cherry',
-    price: 2100,
-    rentPrice: 280,
-    maxSpeedKmh: 92,
-    cargoNote: 'Передній привід · 3-дверний хетчбек',
-    shopGroup: 'позашляховики',
-  },
-  {
     id: 'shop_luaz_969',
     kind: 'luaz_969',
     category: 'vehicle',
-    name: 'ЛуАЗ-969М «Волинянка» (4x4)',
-    subtitle: 'Компактний луцький всюдихід із тентом і високою прохідністю',
+    name: 'УАЗ-469 (4×4)',
+    subtitle: 'Легендарний повнопривідний джип із тентом, відкривними дверима та високою прохідністю',
     defaultPaintId: 'taiga',
     price: 2400,
     rentPrice: 310,
-    maxSpeedKmh: 70,
-    cargoNote: 'Повний привід 4x4 · Луцький автозавод',
+    maxSpeedKmh: 85,
+    cargoNote: 'Повний привід 4×4 · класичний джип',
     shopGroup: 'позашляховики',
   },
   {
@@ -614,32 +602,6 @@ export const SHOP_CATALOG: readonly ShopCatalogItem[] = [
     rentPrice: 980,
     maxSpeedKmh: 75,
     cargoNote: 'Міський автобус · маршрут № 42 Місто—Ферма',
-    shopGroup: 'автобуси',
-  },
-  {
-    id: 'shop_bogdan_a091',
-    kind: 'bogdan_a091',
-    category: 'vehicle',
-    name: 'Автобус Богдан А091',
-    subtitle: 'Класичний жовтий Богдан-Isuzu першого покоління з округлою мордою та дверима за переднім колесом',
-    defaultPaintId: 'ochre',
-    price: 8900,
-    rentPrice: 920,
-    maxSpeedKmh: 74,
-    cargoNote: 'Міська маршрутка · 4 круглі фари · плавний хід',
-    shopGroup: 'автобуси',
-  },
-  {
-    id: 'shop_etalon_a079',
-    kind: 'etalon_a079',
-    category: 'vehicle',
-    name: 'Еталон БАЗ-А079',
-    subtitle: 'Бориспільський автобус малого класу на шасі Tata — другий символ українських маршруток',
-    defaultPaintId: 'ochre',
-    price: 8400,
-    rentPrice: 880,
-    maxSpeedKmh: 73,
-    cargoNote: 'Міський / приміський автобус · Бориспіль',
     shopGroup: 'автобуси',
   },
   {
@@ -669,16 +631,94 @@ export const SHOP_CATALOG: readonly ShopCatalogItem[] = [
     shopGroup: 'автобуси',
   },
   {
+    id: 'shop_vaz_2101',
+    kind: 'vaz_2101',
+    category: 'vehicle',
+    name: 'ВАЗ-2101 «Копійка»',
+    subtitle: 'Легендарний класичний седан 1970-х із круглими фарами, хромованими бамперами та салоном',
+    defaultPaintId: 'safari',
+    price: 2600,
+    rentPrice: 320,
+    maxSpeedKmh: 96,
+    cargoNote: 'Класичний седан · місто та траса',
+    shopGroup: 'позашляховики',
+  },
+  {
     id: 'shop_vaz_2103',
     kind: 'vaz_2103',
     category: 'vehicle',
-    name: 'ВАЗ-2103 «Трійка» Універсал',
-    subtitle: 'Рідкісний класичний універсал із чотирма круглими фарами та хромованими бамперами',
-    defaultPaintId: 'cherry',
+    name: 'ВАЗ-2103 «Трійка»',
+    subtitle: 'Класичний седан із чотирма круглими фарами, хромованою решіткою та салоном',
+    defaultPaintId: 'cobalt',
     price: 2900,
     rentPrice: 360,
     maxSpeedKmh: 98,
+    cargoNote: 'Класичний седан · місто та траса',
+    shopGroup: 'позашляховики',
+  },
+  {
+    id: 'shop_vaz_2104',
+    kind: 'vaz_2104',
+    category: 'vehicle',
+    name: 'ВАЗ-2104 «Четвірка» Універсал',
+    subtitle: 'Місткий класичний універсал із квадратними фарами та великим багажником',
+    defaultPaintId: 'cherry',
+    price: 2800,
+    rentPrice: 340,
+    maxSpeedKmh: 95,
     cargoNote: 'Класичний універсал · місто та траса',
+    shopGroup: 'позашляховики',
+  },
+  {
+    id: 'shop_vaz_2105',
+    kind: 'vaz_2105',
+    category: 'vehicle',
+    name: 'ВАЗ-2105 «Пʼятірка»',
+    subtitle: 'Надійний седан із прямокутною оптикою — популярна міська класика',
+    defaultPaintId: 'cherry',
+    price: 2750,
+    rentPrice: 330,
+    maxSpeedKmh: 96,
+    cargoNote: 'Класичний седан · місто та траса',
+    shopGroup: 'позашляховики',
+  },
+  {
+    id: 'shop_vaz_2106',
+    kind: 'vaz_2106',
+    category: 'vehicle',
+    name: 'ВАЗ-2106 «Шістка»',
+    subtitle: 'Найпотужніша класика із чотирма круглими фарами та хромованим декором',
+    defaultPaintId: 'ochre',
+    price: 2950,
+    rentPrice: 360,
+    maxSpeedKmh: 100,
+    cargoNote: 'Класичний седан · місто та траса',
+    shopGroup: 'позашляховики',
+  },
+  {
+    id: 'shop_vaz_2107',
+    kind: 'vaz_2107',
+    category: 'vehicle',
+    name: 'ВАЗ-2107 «Сімка»',
+    subtitle: 'Флагманський седан сімейства із високою хромованою решіткою радіатора',
+    defaultPaintId: 'alpine',
+    price: 3100,
+    rentPrice: 380,
+    maxSpeedKmh: 101,
+    cargoNote: 'Класичний седан · місто та траса',
+    shopGroup: 'позашляховики',
+  },
+  {
+    id: 'shop_vis_2345',
+    kind: 'vis_2345',
+    category: 'vehicle',
+    name: 'ВІС-2345 (ЛАДА Фургон)',
+    subtitle: 'Робочий пікап-фургон на базі ВАЗ для швидкої доставки по місту й фермі',
+    defaultPaintId: 'cobalt',
+    price: 3400,
+    rentPrice: 410,
+    maxSpeedKmh: 89,
+    cargoNote: 'Легкий фургон · місто та траса',
     shopGroup: 'позашляховики',
   },
   {
@@ -692,6 +732,19 @@ export const SHOP_CATALOG: readonly ShopCatalogItem[] = [
     rentPrice: 950,
     maxSpeedKmh: 78,
     cargoNote: '4×4 всюдихід · тентований кузов',
+    shopGroup: 'вантажівки',
+  },
+  {
+    id: 'shop_ural_tipper',
+    kind: 'ural_tipper',
+    category: 'vehicle',
+    name: 'Урал-4320 Самоскид (6×6)',
+    subtitle: 'Повнопривідний самоскид 6×6 зі сталевим кузовом для зерна, щебеню та лісу',
+    defaultPaintId: 'taiga',
+    price: 12200,
+    rentPrice: 1250,
+    maxSpeedKmh: 76,
+    cargoNote: 'Самоскид 6×6 · 9.5 т',
     shopGroup: 'вантажівки',
   },
   {
@@ -997,13 +1050,13 @@ export const SHOP_CATALOG: readonly ShopCatalogItem[] = [
     id: 'shop_combine',
     kind: 'combine',
     category: 'vehicle',
-    name: 'Комбайн John Deere S780',
-    subtitle: 'Самохідний зернозбиральний комбайн із широкою 6-метровою жаткою та мотовилом',
+    name: 'Комбайн John Deere CTS',
+    subtitle: 'Самохідний зернозбиральний комбайн із широкою 6.2-метровою пшеничною жаткою та мотовилом',
     defaultPaintId: 'taiga',
     price: 22400,
     rentPrice: 2200,
     maxSpeedKmh: 35,
-    cargoNote: 'Збирання зернових · підтримує змінні жатки [G]',
+    cargoNote: '7.5 т / 9.5 м³ · бункер · змінні жатки [G]',
     shopGroup: 'комбайни',
   },
   {
@@ -1042,7 +1095,7 @@ export const SHOP_CATALOG: readonly ShopCatalogItem[] = [
     price: 2200,
     rentPrice: 300,
     maxSpeedKmh: 38,
-    cargoNote: 'Зерно / Сіно / Соняшник для тракторів [G]',
+    cargoNote: '5.0 т / 6.5 м³ · Зерно / Сіно / Соняшник для тракторів [G]',
     shopGroup: 'агрегати',
   },
   {
@@ -1055,7 +1108,7 @@ export const SHOP_CATALOG: readonly ShopCatalogItem[] = [
     price: 7600,
     rentPrice: 850,
     maxSpeedKmh: 84,
-    cargoNote: 'Тільки для MAN TGX [G] · величезний об’єм зерна й корму',
+    cargoNote: '28.0 т / 36.0 м³ · напівпричіп для тягачів [G]',
     shopGroup: 'агрегати',
   },
   {
@@ -1373,7 +1426,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   // 5 Ukrainian City Missions (Bus Routes, Taxi, City Delivery & Intercity Express!)
   {
     id: 'city_bus_route_42',
-    title: '🚌 Маршрутка №42: Автовокзал → Південний мкрн',
+    title: 'Маршрутка №42: Автовокзал → Південний мкрн',
     stepText: 'Заберіть пасажирів на Автовокзалі Міста та довезіть до Південного Мікрорайону',
     recommendedVehicle: 'bogdan_a092',
     pickupZoneId: 'city_bus_station',
@@ -1383,9 +1436,9 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_taxi_park_market',
-    title: '🚕 Міське Таксі: Центральний Парк → Супермаркет',
+    title: 'Міське Таксі: Центральний Парк → Супермаркет',
     stepText: 'Підберіть пасажира біля Центрального Парку та швидко доставте до Супермаркету',
-    recommendedVehicle: 'zaz_tavria',
+    recommendedVehicle: 'vaz_2104',
     pickupZoneId: 'city_park',
     dropoffZoneId: 'city_market_north',
     cargoRewardType: 'none',
@@ -1393,9 +1446,9 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_intercity_express',
-    title: '🚌 Інтерсіті-рейс: Місто → Ферма',
+    title: 'Інтерсіті-рейс: Місто → Ферма',
     stepText: 'Заберіть пасажирів на Автовокзалі Міста та перевезіть трасою на Базу Ферми',
-    recommendedVehicle: 'bogdan_a091',
+    recommendedVehicle: 'bogdan_a092',
     pickupZoneId: 'city_bus_station',
     dropoffZoneId: 'silo_home',
     cargoRewardType: 'none',
@@ -1403,7 +1456,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_market_delivery',
-    title: '📦 Доставка продуктів: Ферма → Міський Супермаркет',
+    title: 'Доставка продуктів: Ферма → Міський Супермаркет',
     stepText: 'Завантажте свіжу продукцію на базі ферми та доставте в Супермаркет Міста',
     recommendedVehicle: 'gaz_66',
     pickupZoneId: 'silo_home',
@@ -1413,7 +1466,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_ring_commute',
-    title: '🚌 Кільцевий рейс: Західний Проспект → Парк',
+    title: 'Кільцевий рейс: Західний Проспект → Парк',
     stepText: 'Заберіть пасажирів на Західній кінцевій та довезіть до Центрального Парку',
     recommendedVehicle: 'laz_695',
     pickupZoneId: 'city_west_terminal',
@@ -1423,7 +1476,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_bread_grain_haul',
-    title: '🍞 Хлібозавод: Елеватор → Хлібозавод №1 (Зерно)',
+    title: 'Хлібозавод: Елеватор → Хлібозавод №1 (Зерно)',
     stepText: 'Заберіть зерно з елеватора на фермі та привезіть тягачем на міський Хлібозавод №1',
     recommendedVehicle: 'ural_tractor',
     pickupZoneId: 'silo_home',
@@ -1433,7 +1486,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_tanker_fuel_bread',
-    title: '⛽ Бензовоз: АЗС → Хлібозавод №1',
+    title: 'Бензовоз: АЗС → Хлібозавод №1',
     stepText: 'Заправте цистерну на АЗС «Захід» та доставте пальне/воду на міський Хлібозавод №1',
     recommendedVehicle: 'zil131_tanker',
     pickupZoneId: 'fuel_west',
@@ -1443,7 +1496,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_bread_to_market',
-    title: '🍞 Свіжий хліб: Хлібозавод №1 → Супермаркет Міста',
+    title: 'Свіжий хліб: Хлібозавод №1 → Супермаркет Міста',
     stepText: 'Завантажте свіжий хліб на Хлібозаводі №1 та розвезіть у Супермаркет Міста',
     recommendedVehicle: 'gaz_52',
     pickupZoneId: 'city_bread_factory',
@@ -1453,7 +1506,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_gaz_municipal',
-    title: '🚚 Комунальний рейс (ГАЗ-52 / Шишига): Хлібозавод → Західний Проспект',
+    title: 'Комунальний рейс (ГАЗ-52 / Шишига): Хлібозавод → Західний Проспект',
     stepText: 'Заберіть міський вантаж на Хлібозаводі №1 та доставте на Західний Проспект',
     recommendedVehicle: 'gaz_66_kung',
     pickupZoneId: 'city_bread_factory',
@@ -1463,7 +1516,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_milk_delivery',
-    title: '🥛 Молоковоз: Ферма (Корівник) → Молокозавод Міста',
+    title: 'Молоковоз: Ферма (Корівник) → Молокозавод Міста',
     stepText: 'Заберіть свіже молоко від корів на Фермі та доставте ЗІЛ-130 Молоковозом на Молокозавод Міста',
     recommendedVehicle: 'zil130_tanker',
     pickupZoneId: 'pasture_cows',
@@ -1473,7 +1526,7 @@ export const FARM_MISSIONS: readonly FarmMission[] = [
   },
   {
     id: 'city_tipper_haul',
-    title: '🏗️ Самоскид: Карʼєр / Елеватор → Будівництво Міста',
+    title: 'Самоскид: Карʼєр / Елеватор → Будівництво Міста',
     stepText: 'Привезіть пісок/щебінь самоскидом МАЗ-503 / КамАЗ на Будівництво Міста',
     recommendedVehicle: 'maz_503',
     pickupZoneId: 'elevator_mill',
@@ -1637,12 +1690,15 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
   | 'forestry_harvester'
   | 'forestry_forwarder'
   | 'bogdan_a092'
-  | 'bogdan_a091'
-  | 'etalon_a079'
   | 'laz_695'
   | 'paz_3205'
-  | 'zaz_tavria'
+  | 'vaz_2101'
   | 'vaz_2103'
+  | 'vaz_2104'
+  | 'vaz_2105'
+  | 'vaz_2106'
+  | 'vaz_2107'
+  | 'vis_2345'
   | 'luaz_969'
   | 'kraz_255'
   | 'gaz_66'
@@ -1650,6 +1706,7 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
   | 'gaz_66_open'
   | 'gaz_52'
   | 'ural_tractor'
+  | 'ural_tipper'
   | 'zil131_tractor'
   | 'kamaz_tractor'
   | 'zil131_tanker'
@@ -1675,7 +1732,7 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
     rightDoorOpen: false,
     hoodOpen: false,
     rearOpen: false,
-    paintId: 'taiga',
+    paintId: 'cherry',
   },
   zil130: {
     headlightsOn: false,
@@ -1830,15 +1887,6 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
     rearOpen: false,
     paintId: 'ochre',
   },
-  zaz_tavria: {
-    headlightsOn: false,
-    hazardsOn: false,
-    leftDoorOpen: false,
-    rightDoorOpen: false,
-    hoodOpen: false,
-    rearOpen: false,
-    paintId: 'cherry',
-  },
   luaz_969: {
     headlightsOn: false,
     hazardsOn: false,
@@ -1856,24 +1904,6 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
     hoodOpen: false,
     rearOpen: false,
     paintId: 'taiga',
-  },
-  bogdan_a091: {
-    headlightsOn: false,
-    hazardsOn: false,
-    leftDoorOpen: false,
-    rightDoorOpen: false,
-    hoodOpen: false,
-    rearOpen: false,
-    paintId: 'ochre',
-  },
-  etalon_a079: {
-    headlightsOn: false,
-    hazardsOn: false,
-    leftDoorOpen: false,
-    rightDoorOpen: false,
-    hoodOpen: false,
-    rearOpen: false,
-    paintId: 'ochre',
   },
   laz_695: {
     headlightsOn: false,
@@ -1893,6 +1923,15 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
     rearOpen: false,
     paintId: 'alpine',
   },
+  vaz_2101: {
+    headlightsOn: false,
+    hazardsOn: false,
+    leftDoorOpen: false,
+    rightDoorOpen: false,
+    hoodOpen: false,
+    rearOpen: false,
+    paintId: 'safari',
+  },
   vaz_2103: {
     headlightsOn: false,
     hazardsOn: false,
@@ -1900,7 +1939,52 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
     rightDoorOpen: false,
     hoodOpen: false,
     rearOpen: false,
+    paintId: 'cobalt',
+  },
+  vaz_2104: {
+    headlightsOn: false,
+    hazardsOn: false,
+    leftDoorOpen: false,
+    rightDoorOpen: false,
+    hoodOpen: false,
+    rearOpen: false,
     paintId: 'cherry',
+  },
+  vaz_2105: {
+    headlightsOn: false,
+    hazardsOn: false,
+    leftDoorOpen: false,
+    rightDoorOpen: false,
+    hoodOpen: false,
+    rearOpen: false,
+    paintId: 'cherry',
+  },
+  vaz_2106: {
+    headlightsOn: false,
+    hazardsOn: false,
+    leftDoorOpen: false,
+    rightDoorOpen: false,
+    hoodOpen: false,
+    rearOpen: false,
+    paintId: 'ochre',
+  },
+  vaz_2107: {
+    headlightsOn: false,
+    hazardsOn: false,
+    leftDoorOpen: false,
+    rightDoorOpen: false,
+    hoodOpen: false,
+    rearOpen: false,
+    paintId: 'alpine',
+  },
+  vis_2345: {
+    headlightsOn: false,
+    hazardsOn: false,
+    leftDoorOpen: false,
+    rightDoorOpen: false,
+    hoodOpen: false,
+    rearOpen: false,
+    paintId: 'cobalt',
   },
   gaz_66: {
     headlightsOn: false,
@@ -1939,6 +2023,15 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
     paintId: 'cobalt',
   },
   ural_tractor: {
+    headlightsOn: false,
+    hazardsOn: false,
+    leftDoorOpen: false,
+    rightDoorOpen: false,
+    hoodOpen: false,
+    rearOpen: false,
+    paintId: 'taiga',
+  },
+  ural_tipper: {
     headlightsOn: false,
     hazardsOn: false,
     leftDoorOpen: false,
@@ -2011,3 +2104,75 @@ export const INITIAL_VEHICLE_APPEARANCE: Record<
     paintId: 'taiga',
   },
 };
+
+export interface CargoCapacitySpec {
+  /** Realistic payload capacity in metric tons */
+  tons: number;
+  /** Internal cargo volume in cubic meters (m³) or liters (L) */
+  volumeM3?: number;
+  liters?: number;
+  bales?: number;
+  /** Payout scaling relative to a standard ~6t truckload */
+  payoutMultiplier: number;
+  label: string;
+}
+
+export const VEHICLE_CARGO_CAPACITY: Partial<Record<VehicleKind, CargoCapacitySpec>> = {
+  // Heavy trucks & dump trucks
+  kamaz: { tons: 14.0, volumeM3: 18.0, payoutMultiplier: 1.75, label: '14.0 т / 18.0 м³' },
+  kraz_255: { tons: 12.0, volumeM3: 15.0, payoutMultiplier: 1.55, label: '12.0 т / 15.0 м³' },
+  maz_500: { tons: 8.5, volumeM3: 10.5, payoutMultiplier: 1.20, label: '8.5 т / 10.5 м³' },
+  maz_503: { tons: 8.5, volumeM3: 10.5, payoutMultiplier: 1.20, label: '8.5 т / 10.5 м³' },
+  zil130: { tons: 6.0, volumeM3: 7.5, payoutMultiplier: 0.95, label: '6.0 т / 7.5 м³' },
+  zil130_tanker: { tons: 4.5, liters: 4500, payoutMultiplier: 0.85, label: '4.5 т / 4 500 л' },
+  zil131_tanker: { tons: 5.5, liters: 5500, payoutMultiplier: 1.00, label: '5.5 т / 5 500 л' },
+  gaz_66: { tons: 2.5, volumeM3: 4.2, payoutMultiplier: 0.65, label: '2.5 т / 4.2 м³' },
+  gaz_66_open: { tons: 2.5, volumeM3: 4.2, payoutMultiplier: 0.65, label: '2.5 т / 4.2 м³' },
+  gaz_66_kung: { tons: 2.5, volumeM3: 4.2, payoutMultiplier: 0.65, label: '2.5 т / 4.2 м³' },
+  gaz_52: { tons: 2.5, volumeM3: 4.0, payoutMultiplier: 0.65, label: '2.5 т / 4.0 м³' },
+  // Combines (grain bunker capacity)
+  combine: { tons: 7.5, volumeM3: 9.5, payoutMultiplier: 1.00, label: '7.5 т / 9.5 м³' },
+  combine_nh: { tons: 11.5, volumeM3: 14.5, payoutMultiplier: 1.00, label: '11.5 т / 14.5 м³' },
+  combine_claas: { tons: 14.5, volumeM3: 18.0, payoutMultiplier: 1.00, label: '14.5 т / 18.0 м³' },
+  // Vans, pickups & cars
+  uaz452: { tons: 1.2, volumeM3: 3.5, payoutMultiplier: 0.45, label: '1.2 т / 3.5 м³' },
+  vis_2345: { tons: 0.8, volumeM3: 2.2, payoutMultiplier: 0.38, label: '0.8 т / 2.2 м³' },
+  niva: { tons: 0.5, volumeM3: 0.8, payoutMultiplier: 0.32, label: '0.5 т / 0.8 м³' },
+  luaz_969: { tons: 0.5, volumeM3: 0.8, payoutMultiplier: 0.32, label: '0.5 т / 0.8 м³' },
+  vaz_2101: { tons: 0.4, volumeM3: 0.5, payoutMultiplier: 0.28, label: '0.4 т / 0.5 м³' },
+  vaz_2103: { tons: 0.4, volumeM3: 0.5, payoutMultiplier: 0.28, label: '0.4 т / 0.5 м³' },
+  vaz_2104: { tons: 0.4, volumeM3: 0.5, payoutMultiplier: 0.28, label: '0.4 т / 0.5 м³' },
+  vaz_2105: { tons: 0.4, volumeM3: 0.5, payoutMultiplier: 0.28, label: '0.4 т / 0.5 м³' },
+  vaz_2106: { tons: 0.4, volumeM3: 0.5, payoutMultiplier: 0.28, label: '0.4 т / 0.5 м³' },
+  vaz_2107: { tons: 0.4, volumeM3: 0.5, payoutMultiplier: 0.28, label: '0.4 т / 0.5 м³' },
+};
+
+export const IMPLEMENT_CARGO_CAPACITY: Partial<Record<ImplementKind, CargoCapacitySpec>> = {
+  semi_trailer_grain: { tons: 28.0, volumeM3: 36.0, payoutMultiplier: 3.00, label: '28.0 т / 36.0 м³' },
+  trailer_2pts4: { tons: 5.0, volumeM3: 6.5, payoutMultiplier: 0.80, label: '5.0 т / 6.5 м³' },
+  tanker_water: { tons: 5.0, liters: 5000, payoutMultiplier: 0.90, label: '5.0 т / 5 000 л' },
+  tanker_milk: { tons: 6.0, liters: 6000, payoutMultiplier: 1.05, label: '6.0 т / 6 000 л' },
+  tanker_manure: { tons: 8.0, liters: 8000, payoutMultiplier: 1.15, label: '8.0 т / 8 000 л' },
+  bale_collector_square: { tons: 10.0, bales: 16, payoutMultiplier: 1.40, label: '10.0 т / 16 тюків' },
+  bale_collector_round: { tons: 10.0, bales: 16, payoutMultiplier: 1.40, label: '10.0 т / 16 тюків' },
+};
+
+export function getCargoCapacitySpec(kind: VehicleKind | ImplementKind): CargoCapacitySpec {
+  return (
+    IMPLEMENT_CARGO_CAPACITY[kind as ImplementKind] ??
+    VEHICLE_CARGO_CAPACITY[kind as VehicleKind] ?? {
+      tons: 6.0,
+      volumeM3: 7.5,
+      payoutMultiplier: 1.0,
+      label: '6.0 т / 7.5 м³',
+    }
+  );
+}
+
+export function getCargoCapacityTons(kind: VehicleKind | ImplementKind): number {
+  return getCargoCapacitySpec(kind).tons;
+}
+
+export function getCargoPayoutMultiplier(kind: VehicleKind | ImplementKind): number {
+  return getCargoCapacitySpec(kind).payoutMultiplier;
+}

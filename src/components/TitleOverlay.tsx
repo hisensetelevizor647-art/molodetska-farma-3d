@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { TRANSLATIONS, type LanguageId } from '../game/i18n';
+import { IconSettings } from './GameIcons';
 
 interface TitleOverlayProps {
   language: LanguageId;
@@ -19,12 +20,12 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
   const [startLocation, setStartLocation] = useState<'farm' | 'city'>('farm');
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-6 md:p-10">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-6 md:p-10 [@media(max-height:500px)]:p-2">
       {/* Upper-Left Lockup over negative space (compact & scrollable on landscape smartphones!) */}
-      <div className="pointer-events-auto max-h-[94vh] max-w-md overflow-y-auto rounded-xl border border-amber-200/20 bg-[#151310]/92 p-3.5 shadow-2xl sm:p-6">
+      <div className="pointer-events-auto max-h-[94vh] max-w-md overflow-y-auto rounded-xl border border-amber-200/20 bg-[#151310]/92 p-3.5 shadow-2xl sm:p-6 [@media(max-height:500px)]:max-w-sm [@media(max-height:500px)]:p-3">
         <svg
           viewBox="0 0 360 112"
-          className="mb-2.5 h-auto max-h-20 w-full sm:mb-4 sm:max-h-28"
+          className="mb-2.5 h-auto max-h-20 w-full sm:mb-4 sm:max-h-28 [@media(max-height:500px)]:mb-1.5 [@media(max-height:500px)]:max-h-14"
           role="img"
           aria-label={`${t.titleLine1} ${t.titleLine2}`}
         >
@@ -77,10 +78,10 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
           />
         </svg>
 
-        <p className="mb-3 text-sm leading-relaxed text-stone-200">{t.titleDesc}</p>
+        <p className="mb-3 text-sm leading-relaxed text-stone-200 [@media(max-height:500px)]:mb-2 [@media(max-height:500px)]:line-clamp-2 [@media(max-height:500px)]:text-xs [@media(max-height:500px)]:leading-snug">{t.titleDesc}</p>
 
         {/* Direct Language Switcher (UK / EN / SK) right on Start Screen! */}
-        <div className="mb-3 grid grid-cols-3 gap-1.5">
+        <div className="mb-3 grid grid-cols-3 gap-1.5 [@media(max-height:500px)]:mb-2">
           {LANGUAGE_CHOICES.map((langOpt) => (
             <button
               key={langOpt.id}
@@ -98,7 +99,7 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
         </div>
 
         {/* Start Location Switcher: Farm vs Ukrainian City */}
-        <div className="mb-4">
+        <div className="mb-4 [@media(max-height:500px)]:mb-2.5">
           <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-stone-400">
             {t.startWhereLabel}
           </div>
@@ -106,7 +107,7 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
             <button
               type="button"
               onClick={() => setStartLocation('farm')}
-              className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-extrabold transition ${
+              className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-extrabold transition [@media(max-height:500px)]:py-1.5 ${
                 startLocation === 'farm'
                   ? 'border-amber-300 bg-amber-500/25 text-amber-200 shadow'
                   : 'border-white/15 bg-white/5 text-stone-300 hover:bg-white/15'
@@ -117,7 +118,7 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
             <button
               type="button"
               onClick={() => setStartLocation('city')}
-              className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-extrabold transition ${
+              className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-extrabold transition [@media(max-height:500px)]:py-1.5 ${
                 startLocation === 'city'
                   ? 'border-cyan-300 bg-cyan-500/25 text-cyan-200 shadow'
                   : 'border-white/15 bg-white/5 text-stone-300 hover:bg-white/15'
@@ -137,7 +138,7 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
               e.currentTarget.blur();
               onStart(startLocation);
             }}
-            className="flex-1 cursor-pointer rounded-lg border border-amber-300/40 bg-amber-500 px-5 py-3.5 font-display text-base font-bold tracking-wide text-stone-950 shadow-lg transition hover:bg-amber-400 active:scale-[0.99]"
+            className="flex-1 cursor-pointer rounded-lg border border-amber-300/40 bg-amber-500 px-5 py-3.5 font-display text-base font-bold tracking-wide text-stone-950 shadow-lg transition hover:bg-amber-400 active:scale-[0.99] [@media(max-height:500px)]:py-2.5 [@media(max-height:500px)]:text-sm"
           >
             {startLocation === 'city' ? t.startInCityBtn : t.startGame}
           </button>
@@ -148,15 +149,15 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
               e.currentTarget.blur();
               onOpenSettings();
             }}
-            className="flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-amber-300/35 bg-white/10 px-4 py-3.5 font-display text-sm font-bold tracking-wide text-amber-200 shadow-lg transition hover:border-amber-300/70 hover:bg-white/20 active:scale-[0.99]"
+            className="flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-amber-300/35 bg-white/10 px-4 py-3.5 font-display text-sm font-bold tracking-wide text-amber-200 shadow-lg transition hover:border-amber-300/70 hover:bg-white/20 active:scale-[0.99] [@media(max-height:500px)]:py-2.5 [@media(max-height:500px)]:text-sm"
           >
-            <span className="text-base leading-none">⚙</span>
+            <IconSettings className="h-4 w-4" />
             <span>{t.settings}</span>
           </button>
         </div>
       </div>
 
-      <div className="hidden text-center text-xs font-medium tracking-wide text-stone-100 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:block">
+      <div className="hidden text-center text-xs font-medium tracking-wide text-stone-100 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:block [@media(max-height:500px)]:hidden">
         {t.titleFooterHint}
       </div>
     </div>

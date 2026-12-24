@@ -3,6 +3,7 @@ import { ZIL_SPECS } from '../game/config';
 import type { CargoType } from '../game/types';
 import type { NivaMaterials } from '../niva/materials';
 import { addSideBadgePair, makeCrispBadgeMaterial } from '../vehicles/wheelAndBadgeUtils';
+import { buildZil130FromGlb } from './loadZil130Glb';
 
 export interface ZilWheelAssembly {
   steerPivot: THREE.Group;
@@ -27,6 +28,8 @@ export interface Zil130Rig {
   cabPaintMat: THREE.MeshPhysicalMaterial;
   cabInnerMat: THREE.MeshStandardMaterial;
   setCargo: (cargo: CargoType) => void;
+  setLightingState?: (headlightsOn: boolean, blinkOn: boolean) => void;
+  dispose?: () => void;
 }
 
 function createZilWheel(
@@ -199,6 +202,14 @@ function createZilWheel(
  * - Openable doors, alligator hood with V8 engine, and tall green ribbed tipping cargo bed
  */
 export function buildZil130(
+  mats: NivaMaterials,
+  opts?: { cabHex?: string; includeHeadlightSpots?: boolean; variant?: 'tipper' | 'tanker' },
+): Zil130Rig {
+  return buildZil130FromGlb(mats, opts);
+}
+
+// Legacy procedural builder kept for reference (unused)
+export function _buildZil130Legacy(
   mats: NivaMaterials,
   opts?: { cabHex?: string; includeHeadlightSpots?: boolean; variant?: 'tipper' | 'tanker' },
 ): Zil130Rig {

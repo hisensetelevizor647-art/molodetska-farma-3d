@@ -1,12 +1,12 @@
 import { TRANSLATIONS, type LanguageId } from '../game/i18n';
 import type { HudSnapshot } from '../game/types';
+import { IconSave } from './GameIcons';
 
 interface PauseModalProps {
   hud: HudSnapshot;
   language: LanguageId;
   onResume: () => void;
   onSaveGame: () => void;
-  onResetVehicles: () => void;
   onExitToTitle: () => void;
 }
 
@@ -15,7 +15,6 @@ export function PauseModal({
   language,
   onResume,
   onSaveGame,
-  onResetVehicles,
   onExitToTitle,
 }: PauseModalProps) {
   const t = TRANSLATIONS[language];
@@ -75,18 +74,7 @@ export function PauseModal({
             }}
             className="w-full cursor-pointer rounded-lg border border-emerald-400/40 bg-emerald-500/20 px-4 py-2.5 text-sm font-bold text-emerald-300 transition hover:bg-emerald-500/30"
           >
-            {t.saveGameBtn}
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onResetVehicles();
-              onResume();
-            }}
-            className="w-full cursor-pointer rounded-lg border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20"
-          >
-            {t.resetToBase}
+            <IconSave className="mr-1.5 h-4 w-4" /> {t.saveGameBtn}
           </button>
           <button
             type="button"

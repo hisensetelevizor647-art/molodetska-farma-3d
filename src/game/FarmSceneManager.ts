@@ -5,6 +5,7 @@ import {
   type CityPedestrianSystem,
 } from '../city/buildCityPedestrians';
 import { buildFarmWorld, type FarmWorldRig } from '../farm/buildFarmWorld';
+import { attachSingleMapleTree } from '../farm/loadMapleTreeGlb';
 import { buildFarmer, type FarmerRig, updateFarmerAnimation } from '../farmer/buildFarmer';
 import { buildKamaz, type KamazRig } from '../kamaz/buildKamaz';
 import { buildNivaVehicle, type NivaVehicleRig } from '../niva/buildNivaVehicle';
@@ -68,6 +69,8 @@ import {
   ZIL_DEFAULT_COLORS,
   ZIL_SPECS,
   ZOO_CATALOG,
+  getCargoCapacityTons,
+  getCargoPayoutMultiplier,
 } from './config';
 import {
   BALE_DEPOT_POS,
@@ -97,7 +100,12 @@ import {
   type RailSwitchPref,
   sampleRailEdge,
 } from './railNetwork';
-import { computeRoadRoute, segmentCrossesWater } from './roadNavigator';
+import {
+  applyRightLaneTrafficRules,
+  computeRoadRoute,
+  sampleRoadContextAt,
+  segmentCrossesWater,
+} from './roadNavigator';
 import {
   type BoardableMatch,
   DRIVE_SPECS,
@@ -429,13 +437,22 @@ function getVehicleTrackWidth(kind: VehicleKind): number {
   if (kind === 'fendt942' || kind === 'case380') return 2.24;
   if (kind === 'man') return 1.96;
   if (kind === 'forestry_harvester') return 2.28;
-  if (kind === 'forestry_forwarder') return 1.88;
-  if (kind === 'bogdan_a092' || kind === 'bogdan_a091' || kind === 'etalon_a079' || kind === 'laz_695' || kind === 'paz_3205') return 2.12;
+  if (kind === 'forestry_forwarder') return 2.20;
+  if (kind === 'bogdan_a092' || kind === 'laz_695' || kind === 'paz_3205') return 2.12;
   if (kind === 'kraz_255') return 2.38;
   if (kind === 'ural_tractor' || kind === 'zil131_tractor' || kind === 'zil131_tanker') return 2.12;
   if (kind === 'kamaz_tractor' || kind === 'zil130_tanker' || kind === 'gaz_52' || kind === 'maz_500' || kind === 'maz_503' || kind === 'maz_504') return 1.98;
   if (kind === 'gaz_66' || kind === 'gaz_66_kung' || kind === 'gaz_66_open') return 2.02;
-  if (kind === 'zaz_tavria' || kind === 'luaz_969' || kind === 'vaz_2103') return 1.48;
+  if (
+    kind === 'luaz_969' ||
+    kind === 'vaz_2101' ||
+    kind === 'vaz_2103' ||
+    kind === 'vaz_2104' ||
+    kind === 'vaz_2105' ||
+    kind === 'vaz_2106' ||
+    kind === 'vaz_2107' ||
+    kind === 'vis_2345'
+  ) return 1.48;
   if (isCombineKind(kind)) return 2.48;
   return ZIL_SPECS.frontTrackWidth;
 }
@@ -444,13 +461,22 @@ function getDefaultCameraDist(kind: VehicleKind): number {
   if (kind === 'kamaz') return 11.2;
   if (kind === 'zil130') return 9.4;
   if (kind === 'uaz452') return 7.4;
-  if (kind === 'bogdan_a092' || kind === 'bogdan_a091' || kind === 'etalon_a079' || kind === 'paz_3205') return 11.4;
+  if (kind === 'bogdan_a092' || kind === 'paz_3205') return 11.4;
   if (kind === 'laz_695') return 12.6;
   if (kind === 'kraz_255') return 12.2;
   if (kind === 'ural_tractor' || kind === 'zil131_tractor' || kind === 'kamaz_tractor' || kind === 'maz_504') return 13.4;
   if (kind === 'zil131_tanker' || kind === 'zil130_tanker' || kind === 'maz_500' || kind === 'maz_503') return 10.6;
   if (kind === 'gaz_66' || kind === 'gaz_66_kung' || kind === 'gaz_66_open' || kind === 'gaz_52') return 9.6;
-  if (kind === 'zaz_tavria' || kind === 'luaz_969' || kind === 'vaz_2103') return 6.2;
+  if (
+    kind === 'luaz_969' ||
+    kind === 'vaz_2101' ||
+    kind === 'vaz_2103' ||
+    kind === 'vaz_2104' ||
+    kind === 'vaz_2105' ||
+    kind === 'vaz_2106' ||
+    kind === 'vaz_2107' ||
+    kind === 'vis_2345'
+  ) return 6.2;
   if (kind === 't25') return 6.4;
   if (kind === 'mtz82' || kind === 'yumz6') return 7.2;
   if (kind === 't150k') return 8.4;
@@ -471,7 +497,7 @@ export class FarmSceneManager {
 
   private textures: NivaTextures;
   private materials: NivaMaterials;
-  private envRT: THREE.WebGLRenderTarget;
+  private envRT: THREE.WebGLRenderTarget | null = null;
   private farmWorld: FarmWorldRig;
   private audio: FarmAudioEngine;
 
@@ -484,6 +510,11 @@ export class FarmSceneManager {
   private enterStartZ = 0;
   private enterStartYaw = 0;
   private hijackDoorCloseTimer = 0;
+  private craneInput = { yaw: 0, boom: 0, stick: 0 };
+  private craneYaw = 0;
+  private craneBoom = 0;
+  private craneStick = 0;
+  private craneActionTimer = 0;
 
   // Fixed shared headlight SpotLight pair (constant NUM_SPOT_LIGHTS = 2 -> ZERO shader recompilation lag on hijack!)
   private activeHeadlightSpots: [THREE.SpotLight, THREE.SpotLight];
@@ -507,6 +538,8 @@ export class FarmSceneManager {
   private fleet: FleetVehicle[] = [];
   private implements: WorldImplement[] = [];
   private activeVehicleId: VehicleId = 'combine_starter';
+  private displayedSpeedKmh = 0;
+  private deferredSaveTimer: number | null = null;
   private nextShopCounter = 1;
   private nextTrafficCounter = 1;
   private hijackedWorkerIds = new Set<string>();
@@ -648,6 +681,7 @@ export class FarmSceneManager {
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private onMutedChange?: (muted: boolean) => void;
   private onContextLostCb?: () => void;
+  private onContextRestoredCb?: () => void;
 
   constructor(
     container: HTMLElement,
@@ -656,12 +690,14 @@ export class FarmSceneManager {
       onHudUpdate: (snapshot: HudSnapshot) => void;
       onMutedChange?: (muted: boolean) => void;
       onContextLost?: () => void;
+      onContextRestored?: () => void;
     },
   ) {
     this.container = container;
     this.onHudUpdate = opts.onHudUpdate;
     this.onMutedChange = opts.onMutedChange;
     this.onContextLostCb = opts.onContextLost;
+    this.onContextRestoredCb = opts.onContextRestored;
     this.isSoftwareGl = detectSoftwareWebGL();
     this.audio = new FarmAudioEngine();
 
@@ -670,27 +706,40 @@ export class FarmSceneManager {
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
 
+    const isMobileQuery =
+      typeof window !== 'undefined' && window.location.search.includes('mobile=1');
     const isNativeMobile =
-      typeof navigator !== 'undefined' && navigator.userAgent.includes('MolodetskaFarmaApp');
+      isMobileQuery ||
+      (typeof navigator !== 'undefined' && navigator.userAgent.includes('MolodetskaFarmaApp'));
     const isTouchLike =
       typeof window !== 'undefined' &&
       (isNativeMobile ||
         (window.matchMedia?.('(pointer: coarse)').matches ?? false) ||
         navigator.maxTouchPoints > 0);
+    const lightweightGl = this.isSoftwareGl || isNativeMobile;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl && !isNativeMobile,
-      powerPreference: isNativeMobile ? 'default' : 'high-performance',
-      preserveDrawingBuffer: this.isSoftwareGl,
-    });
+    try {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: !lightweightGl,
+        powerPreference: isNativeMobile ? 'default' : 'high-performance',
+        preserveDrawingBuffer: this.isSoftwareGl,
+        failIfMajorPerformanceCaveat: false,
+      });
+    } catch {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: false,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false,
+      });
+    }
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = isNativeMobile ? 1.28 : 1.12;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl || isNativeMobile ? 1 : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.15 : 1.25),
+      lightweightGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.15 : 1.25),
     );
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl && !isNativeMobile;
+    this.renderer.shadowMap.enabled = !lightweightGl;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -699,26 +748,35 @@ export class FarmSceneManager {
     container.appendChild(this.renderer.domElement);
 
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.scene = new THREE.Scene();
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envRT = pmrem.fromScene(roomEnv, 0.04);
-    this.scene.environment = this.envRT.texture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    if (!isNativeMobile) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        const roomEnv = new RoomEnvironment();
+        this.envRT = pmrem.fromScene(roomEnv, 0.04);
+        this.scene.environment = this.envRT.texture;
+        roomEnv.dispose();
+        pmrem.dispose();
+      } catch {
+        this.envRT = null;
+      }
+    } else {
+      this.scene.add(new THREE.AmbientLight(0xdce8f5, 0.65));
+    }
 
     const aspect = width / height;
     const fov = aspect < 1 ? Math.min(76, 48 / Math.pow(aspect, 0.55)) : 48;
     this.baseCamFov = fov;
-    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, 1180);
+    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, isNativeMobile ? 760 : 1180);
     this.camera.position.set(INITIAL_FARMER_POSE.x + 8, 5.2, INITIAL_FARMER_POSE.z + 10);
 
-    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const maxAniso = isNativeMobile ? 1 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     this.textures = createNivaTextures(maxAniso);
-    this.materials = createNivaMaterials(this.textures, this.isSoftwareGl);
-    this.farmWorld = buildFarmWorld(this.scene, this.textures, this.isSoftwareGl);
+    this.materials = createNivaMaterials(this.textures, lightweightGl);
+    this.farmWorld = buildFarmWorld(this.scene, this.textures, lightweightGl);
 
     // 1. Playable GTA Farmer + Shared Headlight SpotLights + Pre-compiled NPC Driver/Ejection Pools
     this.farmerRig = buildFarmer(this.textures);
@@ -824,7 +882,7 @@ export class FarmSceneManager {
       this.setPhase('title');
     }
 
-    if (!this.isSoftwareGl) {
+    if (!lightweightGl) {
       this.renderer.compile(this.scene, this.camera);
     }
     for (const ej of this.ejectedNpcPool) {
@@ -851,6 +909,29 @@ export class FarmSceneManager {
     this.renderer.render(this.scene, this.camera);
     this.emitHud();
     this.scheduleNextFrame();
+  }
+
+  private resolveAdditionalPaintHex(kind: VehicleKind, paintId: PaintPresetId): string {
+    if (
+      (kind === 'johnDeere' || kind === 'forestry_harvester' || kind === 'forestry_forwarder') &&
+      paintId === 'taiga'
+    ) {
+      return '#1fa338';
+    }
+    if (kind === 'combine' && paintId === 'taiga') return '#1d8a32';
+    if (kind === 'fendt942' && paintId === 'taiga') return '#4ea72e';
+    if (kind === 'case380' && paintId === 'cherry') return '#c41e1a';
+    if (kind === 'combine_claas' && paintId === 'taiga') return '#72b82e';
+    if (kind === 'combine_nh' && paintId === 'ochre') return '#f5b818';
+    if (kind === 'mtz82' && paintId === 'cobalt') return '#38a8f0';
+    if (kind === 't150k' && paintId === 'cobalt') return '#1c6ab5';
+    if (kind === 'bogdan_a092' && paintId === 'ochre') return '#f4be16';
+    if (kind === 'k700' && paintId === 'ochre') return '#ffffff';
+    if (kind === 'laz_695' && paintId === 'alpine') return '#ffffff';
+    if (kind === 'man' && paintId === 'taiga') return '#1e6e58';
+    if (kind === 'uaz452' && paintId === 'taiga') return '#455f47';
+    if (kind === 'luaz_969' && paintId === 'taiga') return '#556b45';
+    return getPaintPreset(paintId).hex;
   }
 
   private buildVehicleRig(
@@ -1137,19 +1218,23 @@ export class FarmSceneManager {
       forestry_harvester: 'Харвестер John Deere 1270G (Ліс)',
       forestry_forwarder: 'Форвардер Vimek 606 (Ліс)',
       bogdan_a092: route === 'city_loop' ? 'Автобус Богдан А092 (Місто)' : 'Автобус Богдан А092 (Траса)',
-      bogdan_a091: route === 'city_loop' ? 'Автобус Богдан А091 (Місто)' : 'Автобус Богдан А091 (Траса)',
-      etalon_a079: route === 'city_loop' ? 'Еталон БАЗ-А079 (Місто)' : 'Еталон БАЗ-А079 (Траса)',
       laz_695: route === 'city_loop' ? 'ЛАЗ-695Н «Львівський» (Місто)' : 'ЛАЗ-695Н (Траса)',
       paz_3205: route === 'city_loop' ? 'ПАЗ-3205 «Пазік» (Місто)' : 'ПАЗ-3205 (Траса)',
-      zaz_tavria: route === 'city_loop' ? 'ЗАЗ-1102 «Таврія» (Місто)' : 'ЗАЗ-1102 «Таврія» (Траса)',
-      vaz_2103: route === 'city_loop' ? 'ВАЗ-2103 Універсал (Місто)' : 'ВАЗ-2103 (Траса)',
-      luaz_969: route === 'city_loop' ? 'ЛуАЗ-969М «Волинянка» (Місто)' : 'ЛуАЗ-969М (Траса)',
+      vaz_2101: route === 'city_loop' ? 'ВАЗ-2101 «Копійка» (Місто)' : 'ВАЗ-2101 «Копійка» (Траса)',
+      vaz_2103: route === 'city_loop' ? 'ВАЗ-2103 «Трійка» (Місто)' : 'ВАЗ-2103 (Траса)',
+      vaz_2104: route === 'city_loop' ? 'ВАЗ-2104 Універсал (Місто)' : 'ВАЗ-2104 (Траса)',
+      vaz_2105: route === 'city_loop' ? 'ВАЗ-2105 «Пʼятірка» (Місто)' : 'ВАЗ-2105 (Траса)',
+      vaz_2106: route === 'city_loop' ? 'ВАЗ-2106 «Шістка» (Місто)' : 'ВАЗ-2106 (Траса)',
+      vaz_2107: route === 'city_loop' ? 'ВАЗ-2107 «Сімка» (Місто)' : 'ВАЗ-2107 (Траса)',
+      vis_2345: route === 'city_loop' ? 'ВІС-2345 Фургон (Місто)' : 'ВІС-2345 (Траса)',
+      luaz_969: route === 'city_loop' ? 'УАЗ-469 (Місто)' : 'УАЗ-469 (Траса)',
       kraz_255: route === 'city_loop' ? 'КрАЗ-255Б «Лаптьожник» (Місто)' : 'КрАЗ-255Б (Траса)',
       gaz_66: route === 'city_loop' ? 'ГАЗ-66 «Шишига» (Місто)' : 'ГАЗ-66 (Траса)',
       gaz_66_kung: 'ГАЗ-66 «Шишига» КУНГ (Місто)',
       gaz_66_open: 'ГАЗ-66 «Шишига» Бортова (Місто)',
       gaz_52: 'ГАЗ-52 (Біло-синій) (Місто)',
       ural_tractor: 'Урал-44202 Тягач (Хлібозавод)',
+      ural_tipper: 'Урал-4320 Самоскид',
       zil131_tractor: 'ЗІЛ-131В Тягач (Зерновоз)',
       kamaz_tractor: 'КамАЗ-5410 Тягач (Хлібозавод)',
       zil131_tanker: 'ЗІЛ-131 Бензовоз (Місто)',
@@ -1179,12 +1264,15 @@ export class FarmSceneManager {
       forestry_harvester: 5.6,
       forestry_forwarder: 6.8,
       bogdan_a092: route === 'city_loop' ? 9.8 : 12.6,
-      bogdan_a091: route === 'city_loop' ? 9.6 : 12.4,
-      etalon_a079: route === 'city_loop' ? 9.5 : 12.2,
       laz_695: route === 'city_loop' ? 8.9 : 11.6,
       paz_3205: route === 'city_loop' ? 9.8 : 12.5,
-      zaz_tavria: route === 'city_loop' ? 11.8 : 16.0,
+      vaz_2101: route === 'city_loop' ? 11.9 : 16.2,
       vaz_2103: route === 'city_loop' ? 12.2 : 16.5,
+      vaz_2104: route === 'city_loop' ? 11.7 : 15.8,
+      vaz_2105: route === 'city_loop' ? 12.0 : 16.2,
+      vaz_2106: route === 'city_loop' ? 12.4 : 16.7,
+      vaz_2107: route === 'city_loop' ? 12.5 : 16.9,
+      vis_2345: route === 'city_loop' ? 10.6 : 14.2,
       luaz_969: route === 'city_loop' ? 9.4 : 12.4,
       kraz_255: route === 'city_loop' ? 8.8 : 11.8,
       gaz_66: route === 'city_loop' ? 9.4 : 12.6,
@@ -1192,6 +1280,7 @@ export class FarmSceneManager {
       gaz_66_open: 9.8,
       gaz_52: 9.6,
       ural_tractor: 10.2,
+      ural_tipper: 10.0,
       zil131_tractor: 9.8,
       kamaz_tractor: 11.2,
       zil131_tanker: 9.4,
@@ -1265,18 +1354,25 @@ export class FarmSceneManager {
     const citySpecs: { kind: VehicleKind; paintId: PaintPresetId; hex: string }[] = [
       { kind: 'bogdan_a092', paintId: 'ochre', hex: '#f4be16' },
       { kind: 'ural_tractor', paintId: 'taiga', hex: '#4a5d3f' },
-      { kind: 'zaz_tavria', paintId: 'cherry', hex: '#9E1F19' },
+      { kind: 'ural_tipper', paintId: 'taiga', hex: '#4a5d3f' },
+      { kind: 'vaz_2104', paintId: 'cherry', hex: '#9E1F19' },
       { kind: 'zil131_tanker', paintId: 'ochre', hex: '#ea580c' },
-      { kind: 'bogdan_a091', paintId: 'ochre', hex: '#ffd014' },
+      { kind: 'bogdan_a092', paintId: 'ochre', hex: '#ffd014' },
       { kind: 'kamaz_tractor', paintId: 'cherry', hex: '#c93822' },
       { kind: 'vaz_2103', paintId: 'cobalt', hex: '#254C78' },
+      { kind: 'vaz_2104', paintId: 'cherry', hex: '#9E1F19' },
+      { kind: 'vaz_2106', paintId: 'ochre', hex: '#D1932C' },
       { kind: 'zil130_tanker', paintId: 'cobalt', hex: '#2b7bb9' },
-      { kind: 'etalon_a079', paintId: 'ochre', hex: '#f0bc1c' },
+      { kind: 'bogdan_a092', paintId: 'ochre', hex: '#f4be16' },
+      { kind: 'vaz_2107', paintId: 'alpine', hex: '#E6E4DA' },
       { kind: 'zil131_tractor', paintId: 'taiga', hex: '#45593c' },
+      { kind: 'vis_2345', paintId: 'cobalt', hex: '#2d62a3' },
       { kind: 'luaz_969', paintId: 'taiga', hex: '#556b45' },
       { kind: 'laz_695', paintId: 'alpine', hex: '#eef0f2' },
       { kind: 'kraz_255', paintId: 'taiga', hex: '#46583b' },
       { kind: 'paz_3205', paintId: 'alpine', hex: '#f3f5f7' },
+      { kind: 'laz_695', paintId: 'cherry', hex: '#c83e32' },
+      { kind: 'paz_3205', paintId: 'cobalt', hex: '#3b82c4' },
       { kind: 'gaz_66_kung', paintId: 'cobalt', hex: '#2c5c8a' },
       { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4' },
       { kind: 'gaz_66_open', paintId: 'cobalt', hex: '#2563a8' },
@@ -1291,15 +1387,27 @@ export class FarmSceneManager {
 
     // Inner-City Avenue, Dump Trucks ("Самоскиди") & Central Park NPC vehicles (stopping at Bus Stops!)
     const cityInnerSpecs: { kind: VehicleKind; paintId: PaintPresetId; hex: string }[] = [
-      { kind: 'bogdan_a091', paintId: 'ochre', hex: '#ffd014' },
+      { kind: 'bogdan_a092', paintId: 'ochre', hex: '#ffd014' },
       { kind: 'maz_503', paintId: 'safari', hex: '#c8b482' },
-      { kind: 'zaz_tavria', paintId: 'alpine', hex: '#E6E4DA' },
+      { kind: 'vaz_2104', paintId: 'alpine', hex: '#E6E4DA' },
       { kind: 'kamaz', paintId: 'ochre', hex: KAMAZ_DEFAULT_COLORS.cabOrange },
-      { kind: 'etalon_a079', paintId: 'ochre', hex: '#f0bc1c' },
+      { kind: 'bogdan_a092', paintId: 'ochre', hex: '#f4be16' },
       { kind: 'zil130', paintId: 'cobalt', hex: '#2b7bb9' },
       { kind: 'vaz_2103', paintId: 'cherry', hex: '#9E1F19' },
+      { kind: 'vaz_2105', paintId: 'safari', hex: '#C4B38E' },
+      { kind: 'vaz_2107', paintId: 'cobalt', hex: '#254C78' },
+      { kind: 'vaz_2101', paintId: 'alpine', hex: '#E6E4DA' },
       { kind: 'bogdan_a092', paintId: 'ochre', hex: '#f4be16' },
+      { kind: 'laz_695', paintId: 'alpine', hex: '#eef0f2' },
+      { kind: 'paz_3205', paintId: 'alpine', hex: '#f3f5f7' },
+      { kind: 'paz_3205', paintId: 'safari', hex: '#e8e4d8' },
       { kind: 'luaz_969', paintId: 'safari', hex: '#C4B38E' },
+      { kind: 'ural_tractor', paintId: 'taiga', hex: '#4a5d3f' },
+      { kind: 'ural_tipper', paintId: 'taiga', hex: '#4a5d3f' },
+      { kind: 'kraz_255', paintId: 'taiga', hex: '#46583b' },
+      { kind: 'zil130_tanker', paintId: 'cobalt', hex: '#2b7bb9' },
+      { kind: 'gaz_66', paintId: 'taiga', hex: '#4c5f41' },
+      { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4' },
     ];
     cityInnerSpecs.forEach((spec, idx) => {
       this.spawnTrafficActorAt(spec, 'city_inner', (idx / cityInnerSpecs.length) * this.cityInnerLoopTotalLen);
@@ -1314,7 +1422,16 @@ export class FarmSceneManager {
       { kind: 'zil130', paintId: 'cherry', hex: '#9E1F19' },
       { kind: 'mtz82', paintId: 'cobalt', hex: '#1c6ab5' },
       { kind: 'niva', paintId: 'ochre', hex: '#D1932C' },
+      { kind: 'vaz_2106', paintId: 'cherry', hex: '#9E1F19' },
+      { kind: 'vaz_2104', paintId: 'taiga', hex: '#455f47' },
       { kind: 'niva', paintId: 'cobalt', hex: '#254C78' },
+      { kind: 'ural_tractor', paintId: 'taiga', hex: '#4a5d3f' },
+      { kind: 'ural_tipper', paintId: 'taiga', hex: '#4a5d3f' },
+      { kind: 'kraz_255', paintId: 'taiga', hex: '#46583b' },
+      { kind: 'zil131_tanker', paintId: 'ochre', hex: '#ea580c' },
+      { kind: 'gaz_66', paintId: 'taiga', hex: '#4c5f41' },
+      { kind: 'gaz_66_kung', paintId: 'cobalt', hex: '#2c5c8a' },
+      { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4' },
     ];
     loopSpecs.forEach((spec, idx) => {
       this.spawnTrafficActorAt(spec, 'loop', (idx / loopSpecs.length) * this.highwayTotalLen);
@@ -1339,6 +1456,11 @@ export class FarmSceneManager {
       { kind: 'kamaz', paintId: 'cherry', hex: '#9E1F19', route: 'nb_0', frac: 0.74 },
       { kind: 'uaz452', paintId: 'cobalt', hex: '#254C78', route: 'nb_1', frac: 0.42 },
       { kind: 'niva', paintId: 'alpine', hex: '#E6E4DA', route: 'nb_2', frac: 0.78 },
+      { kind: 'ural_tractor', paintId: 'taiga', hex: '#4a5d3f', route: 'sb_1', frac: 0.12 },
+      { kind: 'zil130_tanker', paintId: 'cobalt', hex: '#2b7bb9', route: 'sb_2', frac: 0.24 },
+      { kind: 'gaz_66', paintId: 'taiga', hex: '#4c5f41', route: 'nb_1', frac: 0.16 },
+      { kind: 'kraz_255', paintId: 'taiga', hex: '#46583b', route: 'nb_2', frac: 0.32 },
+      { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4', route: 'sb_2', frac: 0.80 },
     ];
     for (const item of expresswayFleet) {
       this.spawnTrafficActorAt(
@@ -2064,7 +2186,7 @@ export class FarmSceneManager {
     const job = FARM_MISSIONS[nextIdx];
     this.updateRoadGpsRoute(0, true);
     this.audio.playChime(true);
-    this.showBanner(`💼 ${job.title} (+${job.rewardMoney} ₴) — ${job.stepText}`);
+    this.showBanner(`${job.title} (+${job.rewardMoney} ₴) — ${job.stepText}`);
     this.emitHud();
   }
 
@@ -2100,12 +2222,12 @@ export class FarmSceneManager {
     const tx = this.farmerPose.x + Math.sin(this.farmerPose.yaw) * 2.2;
     const tz = this.farmerPose.z + Math.cos(this.farmerPose.yaw) * 2.2;
     if (!this.canPlantTreeAt(tx, tz)) {
-      this.showBanner('🌱 Садити дерева можна лише на землі / траві (поза асфальтом)!');
+      this.showBanner('Садити дерева можна лише на землі / траві (поза асфальтом)!');
       this.emitHud();
       return;
     }
     if (this.findNearestPlantedTree(tx, tz, 3.2)) {
-      this.showBanner('🌱 Поруч уже росте саджанець — відійдіть трохи далі!');
+      this.showBanner('Поруч уже росте саджанець — відійдіть трохи далі!');
       this.emitHud();
       return;
     }
@@ -2124,19 +2246,7 @@ export class FarmSceneManager {
     group.add(mound);
 
     const treeMesh = new THREE.Group();
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d24, roughness: 0.92 });
-    const pineMat1 = new THREE.MeshStandardMaterial({ color: 0x266b2b, roughness: 0.88 });
-    const pineMat2 = new THREE.MeshStandardMaterial({ color: 0x348c38, roughness: 0.85 });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 3.2, 8), trunkMat);
-    trunk.position.y = 1.6;
-    trunk.castShadow = true;
-    const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.75, 3.8, 8), pineMat1);
-    cone1.position.y = 4.2;
-    cone1.castShadow = true;
-    const cone2 = new THREE.Mesh(new THREE.ConeGeometry(1.25, 3.0, 8), pineMat2);
-    cone2.position.y = 6.2;
-    cone2.castShadow = true;
-    treeMesh.add(trunk, cone1, cone2);
+    attachSingleMapleTree(treeMesh, 0.95);
     treeMesh.scale.setScalar(0.18);
     group.add(treeMesh);
     this.scene.add(group);
@@ -2153,7 +2263,7 @@ export class FarmSceneManager {
       soilMat,
     });
     this.audio.playChime(true);
-    this.showBanner('🌱 Саджанець посаджено (-40 ₴)! Полийте його та додайте добриво, щоб швидше виріс!');
+    this.showBanner('Саджанець посаджено (-40 ₴)! Полийте його та додайте добриво, щоб швидше виріс!');
     this.emitHud();
   }
 
@@ -2165,7 +2275,7 @@ export class FarmSceneManager {
     pt.growth = Math.min(100, pt.growth + 35);
     pt.soilMat.color.setHex(0x3a2310);
     this.audio.playHitchSound();
-    this.showBanner(`💧 Дерево полито! Ріст: ${Math.round(pt.growth)}%`);
+    this.showBanner(`Дерево полито! Ріст: ${Math.round(pt.growth)}%`);
     this.emitHud();
   }
 
@@ -2182,7 +2292,7 @@ export class FarmSceneManager {
     pt.fertilized = true;
     pt.growth = Math.min(100, pt.growth + 45);
     this.audio.playHitchSound();
-    this.showBanner(`🌿 Добриво внесено (-25 ₴)! Ріст дерева: ${Math.round(pt.growth)}%`);
+    this.showBanner(`Добриво внесено (-25 ₴)! Ріст дерева: ${Math.round(pt.growth)}%`);
     this.emitHud();
   }
 
@@ -2194,7 +2304,7 @@ export class FarmSceneManager {
     this.plantedTrees = this.plantedTrees.filter((t) => t.id !== pt.id);
     this.addMoney(480);
     this.audio.playChime(true);
-    this.showBanner('🪓 Вирощене дерево зрубано та продано на деревину! +480 ₴');
+    this.showBanner('Вирощене дерево зрубано та продано на деревину! +480 ₴');
     this.emitHud();
   }
 
@@ -2225,16 +2335,18 @@ export class FarmSceneManager {
   public startGame(startLocation: 'farm' | 'city' = 'farm') {
     this.audio.ensureStarted();
     if (startLocation === 'city') {
-      // Spawn or relocate starter Ukrainian ZAZ-1102 "Tavria" right on the Main City Boulevard inside the separate City!
-      let cityCar = this.fleet.find((v) => v.id === 'city_starter_tavria');
+      // Spawn or relocate starter VAZ-2104 right on the Main City Boulevard inside the separate City!
+      let cityCar =
+        this.fleet.find((v) => v.id === 'city_starter_vaz2104') ??
+        this.fleet.find((v) => v.id === 'city_starter_tavria');
       if (!cityCar) {
         const spawnX = CITY_CENTER_POS.x;
         const spawnZ = CITY_CENTER_POS.z;
-        const rigs = this.buildVehicleRig('zaz_tavria', 'cherry', false);
+        const rigs = this.buildVehicleRig('vaz_2104', 'cherry', false);
         cityCar = {
-          id: 'city_starter_tavria',
-          kind: 'zaz_tavria',
-          name: 'ЗАЗ-1102 «Таврія» (Місто)',
+          id: 'city_starter_vaz2104',
+          kind: 'vaz_2104',
+          name: 'ВАЗ-2104 (Місто)',
           pose: {
             x: spawnX,
             z: spawnZ,
@@ -2245,7 +2357,7 @@ export class FarmSceneManager {
             pitchLean: 0,
             rollLean: 0,
           },
-          appearance: { ...INITIAL_VEHICLE_APPEARANCE.zaz_tavria },
+          appearance: { ...INITIAL_VEHICLE_APPEARANCE.vaz_2104 },
           anim: { leftDoor: 0, rightDoor: 0, hood: 0, rear: 0 },
           cargo: 'none',
           fuel: 100,
@@ -2295,7 +2407,7 @@ export class FarmSceneManager {
         this.missionStage = 'pickup';
       }
       this.saveGameState(false);
-      this.showBanner('🏙️ Ви у великому Місті! Купуйте міську техніку в Магазині [P] або перехоплюйте живий трафік [E]!');
+      this.showBanner('Ви у великому Місті! Купуйте міську техніку в Магазині [P] або перехоплюйте живий трафік [E]!');
     }
     this.setPhase('playing');
   }
@@ -2350,7 +2462,11 @@ export class FarmSceneManager {
       this.playerMode = 'onFoot';
       this.camDistance = 4.4;
       this.cameraSnapPending = true;
-      this.saveGameState(false);
+      if (this.deferredSaveTimer !== null) window.clearTimeout(this.deferredSaveTimer);
+      this.deferredSaveTimer = window.setTimeout(() => {
+        this.deferredSaveTimer = null;
+        this.saveGameState(false);
+      }, 400);
       this.emitHud();
       return;
     }
@@ -2424,7 +2540,7 @@ export class FarmSceneManager {
     if (wasTraffic) {
       this.saveGameState(false);
     }
-    this.showBanner(wasTraffic ? `⚡ Перехоплено: ${targetVehicle.name}` : targetVehicle.name);
+    this.showBanner(wasTraffic ? `Перехоплено: ${targetVehicle.name}` : targetVehicle.name);
     this.emitHud();
   }
 
@@ -3283,8 +3399,8 @@ export class FarmSceneManager {
     }
     const basePay = activeCargo === 'silage' ? 3200 : activeCargo === 'straw_bales' ? 2600 : 2100;
     const fillRatio = holderIsImp && imp ? Math.max(0.25, (imp.cargoFill ?? 100) / 100) : 1.0;
-    const bonus = imp?.kind === 'semi_trailer_grain' ? 1.55 : fillRatio;
-    const payout = Math.round(basePay * bonus);
+    const holderKind = holderIsImp && imp ? imp.kind : av.kind;
+    const payout = Math.round(basePay * getCargoPayoutMultiplier(holderKind) * fillRatio);
     this.addMoney(payout);
     if (holderIsImp && imp) {
       imp.cargo = 'none';
@@ -3510,8 +3626,9 @@ export class FarmSceneManager {
           : activeCargo === 'straw_bales'
             ? 2100
             : 1800;
-    const bonus = imp?.kind === 'semi_trailer_grain' ? 1.45 : 1.0;
-    const payout = Math.round(basePay * bonus);
+    const holderKind = holderIsTrailer && imp ? imp.kind : av.kind;
+    const fillRatio = holderIsTrailer && imp ? Math.max(0.25, (imp.cargoFill ?? 100) / 100) : 1.0;
+    const payout = Math.round(basePay * getCargoPayoutMultiplier(holderKind) * fillRatio);
     this.addMoney(payout);
     this.livestockCare.feedLevel = 100;
     this.livestockCare.manureReady = Math.min(8, this.livestockCare.manureReady + 2);
@@ -3944,7 +4061,7 @@ export class FarmSceneManager {
         targetElevatorId: targetElv.id,
         originX: av.pose.x,
         originZ: av.pose.z,
-        routePoints: route.points,
+        routePoints: applyRightLaneTrafficRules(route.points),
         routeIdx: 1,
         wageTimer: 0,
         workCooldown: 0,
@@ -4334,7 +4451,8 @@ export class FarmSceneManager {
     this.camDistance = getDefaultCameraDist(target.kind);
     this.camOrbitYaw = target.pose.yaw + Math.PI;
     this.cameraSnapPending = true;
-    this.syncAllTransforms();
+    this.displayedSpeedKmh = Math.abs(target.pose.speed) * 3.6;
+    this.syncActiveHeadlightBeams();
     this.showBanner(`Перемикання техніки: ${target.name}`);
     this.emitHud();
   }
@@ -4467,9 +4585,9 @@ export class FarmSceneManager {
       av.kamazRig.bedPaintMat.color.set(hex).multiplyScalar(0.94);
     } else if (av.t25Rig) {
       const hex = paintId === 'cherry' ? '#D1421F' : preset.hex;
-      av.t25Rig.bodyPaintMat.color.set(hex);
+      av.t25Rig.setPaintHex(hex);
     } else if (av.additionalRig) {
-      av.additionalRig.paintMaterial.color.set(preset.hex);
+      av.additionalRig.paintMaterial.color.set(this.resolveAdditionalPaintHex(av.kind, paintId));
     }
     this.emitHud();
   }
@@ -4528,6 +4646,23 @@ export class FarmSceneManager {
     this.emitHud();
   }
 
+  public setCraneInput(patch: { yaw?: number; boom?: number; stick?: number; action?: boolean; reset?: boolean }) {
+    if (patch.yaw !== undefined) this.craneInput.yaw = Math.max(-1, Math.min(1, patch.yaw));
+    if (patch.boom !== undefined) this.craneInput.boom = Math.max(-1, Math.min(1, patch.boom));
+    if (patch.stick !== undefined) this.craneInput.stick = Math.max(-1, Math.min(1, patch.stick));
+    if (patch.reset) {
+      this.craneYaw = 0;
+      this.craneBoom = 0;
+      this.craneStick = 0;
+    }
+    if (patch.action) {
+      this.craneActionTimer = 1.2;
+      const av = this.getActiveVehicle();
+      if (av.kind === 'forestry_harvester') this.toggleSeederDrop();
+      else if (av.kind === 'forestry_forwarder') this.toggleTrailerDump();
+    }
+  }
+
   public setTouchInput(patch: Partial<DriveInputState>) {
     this.touchInput = { ...this.touchInput, ...patch };
   }
@@ -4556,7 +4691,7 @@ export class FarmSceneManager {
     const rearPivot = v.additionalRig?.rearFramePivot;
     if (rearPivot && (v.kind === 't150k' || v.kind === 'k700')) {
       rearPivot.updateWorldMatrix(true, false);
-      const localZ = v.kind === 'k700' ? -2.55 : -2.42;
+      const localZ = v.kind === 'k700' ? -2.95 : -2.42;
       _hitchWorld.set(0, 0, localZ).applyMatrix4(rearPivot.matrixWorld);
       _hitchWorld.y = driveSurfaceHeightAt(_hitchWorld.x, _hitchWorld.z);
       return _hitchWorld;
@@ -4577,7 +4712,7 @@ export class FarmSceneManager {
                 : v.kind === 'fendt942' || v.kind === 'case380'
                   ? -2.35
                   : v.kind === 'johnDeere'
-                    ? -2.45
+                    ? -2.35
                     : v.kind === 'mtz82'
                       ? -1.98
                       : T25_SPECS.rearHitchZ;
@@ -4726,6 +4861,10 @@ export class FarmSceneManager {
       }
     }
 
+    if (this.craneActionTimer > 0) {
+      this.craneActionTimer = Math.max(0, this.craneActionTimer - dt);
+    }
+
     this.farmWorld.updateWorld(this.elapsedSec);
 
     // Continuous flowing 24-hour in-game clock: 1x = EXACTLY 1 in-game hour per 3 real minutes (180 real seconds)!
@@ -4780,16 +4919,47 @@ export class FarmSceneManager {
         v.kamazRig.tailgatePivot.rotation.x = v.anim.rear * 0.68;
       } else if (v.t25Rig) {
         v.t25Rig.leftDoorPivot.rotation.y = v.anim.leftDoor;
+        v.t25Rig.rightDoorPivot.rotation.y = -v.anim.rightDoor;
         v.t25Rig.hoodPivot.rotation.x = -v.anim.hood * 0.55;
         v.t25Rig.blowerGroup.rotation.z -= dt * (6.0 + Math.abs(v.pose.speed) * 2.5);
       } else if (v.additionalRig) {
-        // Door swing: YuMZ-6 & MTZ-82 have rear-hinged cab doors (+swing); cars/trucks/buses have front-hinged doors (-swing)
-        const doorSwing = v.kind === 'yumz6' ? 0.42 : v.kind === 'mtz82' ? 0.8 : -0.95;
-        if (v.additionalRig.leftDoorPivot) {
-          v.additionalRig.leftDoorPivot.rotation.y = v.anim.leftDoor * doorSwing;
+        if (v.kind === 't150k') {
+          // T-150K: left door rear-hinged (opens outward backward), right door front-hinged (opens outward forward)
+          if (v.additionalRig.leftDoorPivot) {
+            v.additionalRig.leftDoorPivot.rotation.y = v.anim.leftDoor * 0.92;
+          }
+          if (v.additionalRig.rightDoorPivot) {
+            v.additionalRig.rightDoorPivot.rotation.y = v.anim.rightDoor * 0.92;
+          }
+        } else {
+          // Door swing: YuMZ-6 & MTZ-82 have rear-hinged cab doors (+swing); cars/trucks/buses have front-hinged doors (-swing)
+          const doorSwing = v.kind === 'yumz6' ? 0.42 : v.kind === 'mtz82' ? 0.8 : v.kind === 'johnDeere' ? 0.85 : -0.95;
+          if (v.additionalRig.leftDoorPivot) {
+            v.additionalRig.leftDoorPivot.rotation.y = v.anim.leftDoor * doorSwing;
+          }
+          if (v.additionalRig.rightDoorPivot) {
+            v.additionalRig.rightDoorPivot.rotation.y = -v.anim.rightDoor * doorSwing;
+          }
         }
-        if (v.additionalRig.rightDoorPivot) {
-          v.additionalRig.rightDoorPivot.rotation.y = -v.anim.rightDoor * doorSwing;
+        if (v.additionalRig.craneRig && v === this.getActiveVehicle() && this.playerMode === 'driving') {
+          const hk = this.heldKeys;
+          const kYaw = (hk.has('KeyQ') || hk.has('Numpad4') ? 1 : 0) - (hk.has('KeyZ') || hk.has('Numpad6') ? 1 : 0);
+          const kBoom = (hk.has('Digit7') || hk.has('Numpad8') ? 1 : 0) - (hk.has('Digit8') || hk.has('Numpad2') ? 1 : 0);
+          const kStick = (hk.has('Digit9') || hk.has('Numpad7') ? 1 : 0) - (hk.has('Digit0') || hk.has('Numpad9') ? 1 : 0);
+          this.craneYaw = THREE.MathUtils.clamp(this.craneYaw + (kYaw + this.craneInput.yaw) * 1.15 * dt, -1.1, 1.1);
+          this.craneBoom = THREE.MathUtils.clamp(this.craneBoom + (kBoom + this.craneInput.boom) * 0.85 * dt, -0.55, 0.95);
+          this.craneStick = THREE.MathUtils.clamp(this.craneStick + (kStick + this.craneInput.stick) * 0.95 * dt, -0.95, 0.95);
+          v.additionalRig.craneRig.turretPivot.rotation.y = this.craneYaw;
+          if (v.kind === 'forestry_harvester') {
+            v.additionalRig.craneRig.boomPivot.rotation.x = -this.craneBoom;
+            v.additionalRig.craneRig.stickPivot.rotation.x = this.craneStick;
+            v.additionalRig.craneRig.headPivot.rotation.x =
+              -(v.additionalRig.craneRig.boomPivot.rotation.x + v.additionalRig.craneRig.stickPivot.rotation.x) * 0.75;
+          } else {
+            v.additionalRig.craneRig.boomPivot.rotation.x = this.craneBoom;
+            v.additionalRig.craneRig.stickPivot.rotation.x = this.craneStick;
+          }
+          v.additionalRig.craneRig.setHeadAction?.(this.craneActionTimer > 0, this.elapsedSec);
         }
         if (v.additionalRig.headerGroup) {
           v.animHeaderDrop = THREE.MathUtils.damp(v.animHeaderDrop ?? 0, v.combineHeaderActive ? 1 : 0, 6.2, dt);
@@ -4827,8 +4997,13 @@ export class FarmSceneManager {
               const visualCargo: CargoType =
                 cargoToLoad === 'sunflower' ? 'sunflower' : cargoToLoad === 'hay' || cargoToLoad === 'silage' ? 'hay' : 'grain';
               const pourRate = dt * 24;
-              const capFactor =
-                target.type === 'implement' && target.imp?.kind === 'semi_trailer_grain' ? 0.55 : 1.0;
+              const combineCap = getCargoCapacityTons(v.kind);
+              const receiverKind =
+                target.type === 'implement' && target.imp
+                  ? target.imp.kind
+                  : target.veh?.kind ?? 'zil130';
+              const targetCap = getCargoCapacityTons(receiverKind);
+              const capFactor = Math.max(0.18, Math.min(2.5, combineCap / Math.max(0.5, targetCap)));
               const prevFill = target.fillPct;
               const roomLeft = Math.max(0, 100 - prevFill);
               const tankUsed = Math.min(v.combineTankFill ?? 0, pourRate, roomLeft / capFactor);
@@ -4858,7 +5033,7 @@ export class FarmSceneManager {
                 v.cargo = 'none';
                 v.additionalRig.grainStreamMesh.visible = false;
                 this.audio.playChime(true);
-                this.showBanner(`✓ ${target.label}: ${Math.round(nextFill)}%`);
+                this.showBanner(`${target.label}: ${Math.round(nextFill)}%`);
                 this.emitHud();
               }
             }
@@ -5075,12 +5250,16 @@ export class FarmSceneManager {
             otherVehicles,
             dt,
             activeSlope.pitch,
+            this.computeVehicleMassRatio(av),
           );
           av.pose = physRes.next;
           if (physRes.collided && Math.abs(physRes.next.speed) > 2.0) {
             this.cameraShakeTrauma = Math.min(0.65, this.cameraShakeTrauma + 0.28);
           }
         }
+        const rawKmh = Math.abs(av.pose.speed) * 3.6;
+        this.displayedSpeedKmh += (rawKmh - this.displayedSpeedKmh) * (1 - Math.exp(-10 * dt));
+        if (this.displayedSpeedKmh < 0.4) this.displayedSpeedKmh = 0;
 
         // Gentle fuel burn & mud buildup when driving
         if (Math.abs(av.pose.speed) > 0.4) {
@@ -5403,8 +5582,6 @@ export class FarmSceneManager {
       // Smart City Bus Stop Behavior: NPC buses pause for 3.5s at City Bus Stops to board/alight passengers!
       const isBus =
         t.kind === 'bogdan_a092' ||
-        t.kind === 'bogdan_a091' ||
-        t.kind === 'etalon_a079' ||
         t.kind === 'laz_695' ||
         t.kind === 'paz_3205';
       if (t.busStopCooldown && t.busStopCooldown > 0) {
@@ -6382,6 +6559,7 @@ export class FarmSceneManager {
     targetZ: number,
     maxSpeed: number,
     dt: number,
+    roadOpts?: { onRoad?: boolean; nextWp?: { x: number; z: number } },
   ) {
     const task = v.workerTask;
     const spec = DRIVE_SPECS[v.kind];
@@ -6393,6 +6571,31 @@ export class FarmSceneManager {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
 
+    // Road rules: obey road-class speed limits (expressway / asphalt / dirt / city / bridge) and auto night headlights
+    let effectiveMaxSpeed = maxSpeed;
+    if (roadOpts?.onRoad) {
+      const roadCtx = sampleRoadContextAt(v.pose.x, v.pose.z);
+      effectiveMaxSpeed = Math.min(effectiveMaxSpeed, roadCtx.speedLimitMs);
+      v.appearance.headlightsOn = this.timeOfDay === 'night' || this.timeOfDay === 'sunset';
+
+      // Look-ahead braking before T-junctions & sharp corners
+      if (roadOpts.nextWp && dist < 22) {
+        const ndx = roadOpts.nextWp.x - targetX;
+        const ndz = roadOpts.nextWp.z - targetZ;
+        const nLen = Math.hypot(ndx, ndz);
+        if (nLen > 1 && dist > 0.5) {
+          const dot = Math.max(-1, Math.min(1, (dx * ndx + dz * ndz) / (dist * nLen)));
+          const turnAngle = Math.acos(dot);
+          if (turnAngle > 0.35) {
+            effectiveMaxSpeed = Math.min(
+              effectiveMaxSpeed,
+              Math.max(4.0, 9.0 - turnAngle * 3.2),
+            );
+          }
+        }
+      }
+    }
+
     // Look-ahead water sensor so human-like AI brakes & backs up instead of ever entering water!
     const probeX = v.pose.x + Math.sin(v.pose.yaw) * 5.2;
     const probeZ = v.pose.z + Math.cos(v.pose.yaw) * 5.2;
@@ -6403,6 +6606,43 @@ export class FarmSceneManager {
       if (waterAhead || (Math.abs(diff) > 1.78 && dist < 20)) {
         task.reverseTimer = waterAhead ? 1.8 : 1.35;
         task.reverseSteer = diff >= 0 ? -1 : 1;
+      }
+    }
+
+    // Traffic & right-of-way ("перешкода праворуч") yielding sensor
+    let yieldBrake = false;
+    let yieldSpeedCap = Infinity;
+    if (roadOpts?.onRoad) {
+      const sinY = Math.sin(v.pose.yaw);
+      const cosY = Math.cos(v.pose.yaw);
+      const checkActor = (ax: number, az: number, spd: number) => {
+        const rx = ax - v.pose.x;
+        const rz = az - v.pose.z;
+        const d = Math.hypot(rx, rz);
+        if (d > 26 || d < 0.5) return;
+        const fwd = rx * sinY + rz * cosY;
+        // Right-hand perpendicular in Three.js (+Z forward, +X left, -X right)
+        const right = -rx * cosY + rz * sinY;
+        // Vehicle ahead in our lane
+        if (fwd > 1.5 && fwd < 22 && Math.abs(right) < 3.1) {
+          if (fwd < 11.0) {
+            yieldBrake = true;
+            yieldSpeedCap = 0;
+          } else {
+            yieldSpeedCap = Math.min(yieldSpeedCap, Math.max(2.5, (fwd - 9.0) * 0.65));
+          }
+        }
+        // Cross-traffic approaching from the right at an intersection
+        if (fwd > 0 && fwd < 16 && right > 2.2 && right < 14 && spd > 1.5) {
+          yieldBrake = true;
+          yieldSpeedCap = 0;
+        }
+      };
+      for (const o of this.fleet) {
+        if (o.id !== v.id) checkActor(o.pose.x, o.pose.z, Math.abs(o.pose.speed));
+      }
+      for (const tr of this.traffic) {
+        checkActor(tr.x, tr.z, Math.abs(tr.speedMs));
       }
     }
 
@@ -6418,13 +6658,20 @@ export class FarmSceneManager {
       if (!waterAhead && Math.abs(diff) < 1.15) {
         task.reverseTimer = 0;
       }
+    } else if (yieldBrake) {
+      steer = Math.max(-1, Math.min(1, diff * 1.4));
+      throttle = 0;
+      handbrake = true;
     } else {
       // Smooth human steering input: steer rate is physically limited inside stepVehiclePhysics!
       steer = Math.max(-1, Math.min(1, diff * 1.55));
       // Slow down realistically before sharp corners (like a real driver easing off the gas)
       const turnFactor = Math.max(0.28, 1 - Math.abs(diff) * 0.62);
       const distFactor = Math.min(1, Math.max(0.32, dist / 9.5));
-      const desiredSpd = Math.min(maxSpeed, spec.maxForwardSpeed * 0.78) * turnFactor * distFactor;
+      const desiredSpd = Math.min(
+        Math.min(effectiveMaxSpeed, spec.maxForwardSpeed * 0.78) * turnFactor * distFactor,
+        yieldSpeedCap,
+      );
 
       if (v.pose.speed > desiredSpd + 1.3) {
         throttle = 0;
@@ -6458,6 +6705,7 @@ export class FarmSceneManager {
       otherVehicles,
       dt,
       slope.pitch,
+      this.computeVehicleMassRatio(v),
     );
     v.pose = physRes.next;
 
@@ -6466,6 +6714,39 @@ export class FarmSceneManager {
       task.reverseTimer = 1.25;
       task.reverseSteer = diff >= 0 ? -1 : 1;
     }
+  }
+
+  private computeVehicleMassRatio(v: FleetVehicle): number {
+    const k = v.kind;
+    let baseTons = 7.0;
+    if (k === 'niva' || k === 'luaz_969' || k === 'vaz_2101' || k === 'vaz_2103' || k === 'vaz_2104' || k === 'vaz_2105' || k === 'vaz_2106' || k === 'vaz_2107' || k === 'vis_2345') baseTons = 1.3;
+    else if (k === 'uaz452') baseTons = 2.2;
+    else if (k === 't25' || k === 'mtz82' || k === 'yumz6') baseTons = 3.0;
+    else if (k === 't150k' || k === 'k700' || k === 'johnDeere' || k === 'fendt942' || k === 'case380') baseTons = 7.5;
+    else if (k === 'man' || k === 'ural_tractor' || k === 'zil131_tractor' || k === 'kamaz_tractor' || k === 'maz_504') baseTons = 8.5;
+    else if (isCombineKind(k)) baseTons = 13.0;
+
+    let totalTons = baseTons;
+    if (v.cargo !== 'none') {
+      totalTons += getCargoCapacityTons(v.kind);
+    }
+    const imp = this.getAttachedImplement(v);
+    if (imp) {
+      const impTare =
+        imp.kind === 'semi_trailer_grain'
+          ? 6.5
+          : imp.kind === 'tanker_water' || imp.kind === 'tanker_milk' || imp.kind === 'tanker_manure'
+            ? 2.6
+            : imp.kind === 'trailer_2pts4' || imp.kind === 'livestock_trailer'
+              ? 2.0
+              : 1.5;
+      totalTons += impTare;
+      const fillPct = imp.cargoFill ?? 0;
+      if (imp.cargo !== 'none' && fillPct > 0) {
+        totalTons += getCargoCapacityTons(imp.kind) * (fillPct / 100);
+      }
+    }
+    return Math.min(2.8, Math.max(1.0, totalTons / baseTons));
   }
 
   private stepHiredWorkers(dt: number) {
@@ -6539,21 +6820,24 @@ export class FarmSceneManager {
           v.combineTransferring = false;
           if (!task.routePoints && (dist > 45 || segmentCrossesWater(v.pose.x, v.pose.z, stopX, stopZ))) {
             const r = computeRoadRoute(v.pose.x, v.pose.z, stopX, stopZ);
-            task.routePoints = r.points;
+            task.routePoints = applyRightLaneTrafficRules(r.points);
             task.routeIdx = 1;
           }
           let navX = stopX;
           let navZ = stopZ;
+          let nextWp: { x: number; z: number } | undefined;
+          const onRoadSeg = Boolean(task.routePoints && task.routeIdx < task.routePoints.length);
           if (task.routePoints && task.routeIdx < task.routePoints.length) {
             const wp = task.routePoints[task.routeIdx];
-            if (Math.hypot(wp.x - v.pose.x, wp.z - v.pose.z) <= 6.5) {
+            if (Math.hypot(wp.x - v.pose.x, wp.z - v.pose.z) <= 5.2) {
               task.routeIdx += 1;
             }
             const curWp = task.routePoints[Math.min(task.routeIdx, task.routePoints.length - 1)];
             navX = curWp.x;
             navZ = curWp.z;
+            nextWp = task.routePoints[task.routeIdx + 1];
           }
-          this.driveAiHumanLike(v, navX, navZ, 7.6, dt);
+          this.driveAiHumanLike(v, navX, navZ, 7.6, dt, { onRoad: onRoadSeg, nextWp });
         } else {
           task.routePoints = undefined;
           // Precision closed-loop alignment: align yaw parallel to trailer & center the actual 3D grain stream directly over bedPos!
@@ -6617,21 +6901,24 @@ export class FarmSceneManager {
         }
         if (!task.routePoints && (dist > 45 || segmentCrossesWater(v.pose.x, v.pose.z, rx, rz))) {
           const r = computeRoadRoute(v.pose.x, v.pose.z, rx, rz);
-          task.routePoints = r.points;
+          task.routePoints = applyRightLaneTrafficRules(r.points);
           task.routeIdx = 1;
         }
         let navX = rx;
         let navZ = rz;
+        let nextWp: { x: number; z: number } | undefined;
+        const onRoadSeg = Boolean(task.routePoints && task.routeIdx < task.routePoints.length);
         if (task.routePoints && task.routeIdx < task.routePoints.length) {
           const wp = task.routePoints[task.routeIdx];
-          if (Math.hypot(wp.x - v.pose.x, wp.z - v.pose.z) <= 6.5) {
+          if (Math.hypot(wp.x - v.pose.x, wp.z - v.pose.z) <= 5.2) {
             task.routeIdx += 1;
           }
           const curWp = task.routePoints[Math.min(task.routeIdx, task.routePoints.length - 1)];
           navX = curWp.x;
           navZ = curWp.z;
+          nextWp = task.routePoints[task.routeIdx + 1];
         }
-        this.driveAiHumanLike(v, navX, navZ, 7.6, dt);
+        this.driveAiHumanLike(v, navX, navZ, 7.6, dt, { onRoad: onRoadSeg, nextWp });
         continue;
       }
 
@@ -6643,7 +6930,7 @@ export class FarmSceneManager {
             v.workerTask = null;
             v.pose.speed = 0;
             this.audio.playChime(false);
-            this.showBanner(`AI (${v.name}): ✓ ${targetElv.name}`);
+            this.showBanner(`AI (${v.name}): ${targetElv.name}`);
             this.emitHud();
             continue;
           }
@@ -6660,7 +6947,10 @@ export class FarmSceneManager {
               ? holderCargo
               : 'grain';
           const baseGross = this.elevatorPrices[targetElv.id]?.[cropKey] ?? targetElv.grainPrice;
-          const gross = imp?.kind === 'semi_trailer_grain' ? Math.round(baseGross * 1.55) : baseGross;
+          const holderKind = isCargoTrailerImplement(imp) && imp ? imp.kind : v.kind;
+          const holderFill = isCargoTrailerImplement(imp) && imp ? (imp.cargoFill ?? 100) : (v.cargoFill ?? 100);
+          const fillRatio = Math.max(0.2, holderFill / 100);
+          const gross = Math.round(baseGross * getCargoPayoutMultiplier(holderKind) * fillRatio);
           const fee = Math.round((gross * targetElv.feePercent) / 100);
           const net = gross - fee;
           this.addMoney(net);
@@ -6681,7 +6971,7 @@ export class FarmSceneManager {
             // Return smoothly along dry roads back to the exact spot where the worker was hired!
             const backRoute = computeRoadRoute(v.pose.x, v.pose.z, task.originX, task.originZ);
             task.mode = 'return_to_origin';
-            task.routePoints = backRoute.points;
+            task.routePoints = applyRightLaneTrafficRules(backRoute.points);
             task.routeIdx = 1;
           } else {
             v.workerTask = null;
@@ -6693,11 +6983,18 @@ export class FarmSceneManager {
 
         const wp = pts[task.routeIdx];
         const dist = Math.hypot(wp.x - v.pose.x, wp.z - v.pose.z);
-        if (dist <= 6.8) {
+        if (dist <= 5.2) {
           task.routeIdx += 1;
           continue;
         }
-        this.driveAiHumanLike(v, wp.x, wp.z, Math.min(spec.maxForwardSpeed * 0.75, 11.5), dt);
+        this.driveAiHumanLike(
+          v,
+          wp.x,
+          wp.z,
+          Math.min(spec.maxForwardSpeed * 0.85, 18.0),
+          dt,
+          { onRoad: true, nextWp: pts[task.routeIdx + 1] },
+        );
       } else if (task.mode === 'return_to_origin') {
         const pts = task.routePoints ?? [];
         const ox = task.originX ?? v.pose.x;
@@ -6707,16 +7004,23 @@ export class FarmSceneManager {
           v.workerTask = null;
           v.pose.speed = 0;
           this.audio.playChime(false);
-          this.showBanner(`AI (${v.name}): ✓`);
+          this.showBanner(`AI (${v.name}): `);
           this.emitHud();
           continue;
         }
         const wp = pts[task.routeIdx];
-        if (Math.hypot(wp.x - v.pose.x, wp.z - v.pose.z) <= 6.8) {
+        if (Math.hypot(wp.x - v.pose.x, wp.z - v.pose.z) <= 5.2) {
           task.routeIdx += 1;
           continue;
         }
-        this.driveAiHumanLike(v, wp.x, wp.z, Math.min(spec.maxForwardSpeed * 0.75, 11.5), dt);
+        this.driveAiHumanLike(
+          v,
+          wp.x,
+          wp.z,
+          Math.min(spec.maxForwardSpeed * 0.85, 18.0),
+          dt,
+          { onRoad: true, nextWp: pts[task.routeIdx + 1] },
+        );
       } else {
         // True Edge-to-Edge Autonomous Field Work Mode with REAL Human-Like Ackermann Turning!
         const field = MAP_FIELDS.find((f) => f.id === task.fieldId);
@@ -6747,7 +7051,7 @@ export class FarmSceneManager {
             if (isCombineKind(v.kind)) v.combineHeaderActive = false;
             if (imp) imp.seederLowered = false;
             this.audio.playChime(true);
-            this.showBanner(`AI (${v.name}): ✓ ${field.label}`);
+            this.showBanner(`AI (${v.name}): ${field.label}`);
             this.emitHud();
             continue;
           }
@@ -7207,35 +7511,40 @@ export class FarmSceneManager {
   }
 
   private setLocalSeatOffsetForKind(kind: VehicleKind) {
-    if (kind === 'kamaz') _localSeatPos.set(0.54, 1.66, 1.92);
-    else if (kind === 'zil130' || kind === 'zil130_tanker') _localSeatPos.set(0.44, 1.24, 0.34);
-    else if (kind === 'uaz452') _localSeatPos.set(0.46, 1.32, 1.18);
-    else if (kind === 't25') _localSeatPos.set(0.08, 1.26, -0.46);
-    else if (kind === 'mtz82' || kind === 'yumz6') _localSeatPos.set(0, 1.72, -0.82);
+    if (kind === 'kamaz') _localSeatPos.set(0.64, 1.80, 2.86);
+    else if (kind === 'zil130' || kind === 'zil130_tanker') _localSeatPos.set(0.44, 1.38, 1.15);
+    else if (kind === 'uaz452') _localSeatPos.set(0.44, 1.06, 1.24);
+    else if (kind === 't25') _localSeatPos.set(0.0, 1.24, -0.56);
+    else if (kind === 'mtz82') _localSeatPos.set(0, 1.76, -0.84);
+    else if (kind === 'yumz6') _localSeatPos.set(0, 1.72, -0.82);
     else if (kind === 't150k') _localSeatPos.set(0.22, 1.92, 0.43);
-    else if (kind === 'k700') _localSeatPos.set(0, 2.12, 0.55);
-    else if (kind === 'johnDeere') _localSeatPos.set(0, 1.88, -0.90);
-    else if (kind === 'fendt942' || kind === 'case380') _localSeatPos.set(0, 1.98, -0.94);
-    else if (kind === 'man') _localSeatPos.set(0.56, 2.22, 1.78);
-    else if (kind === 'forestry_harvester') _localSeatPos.set(0, 2.34, 0.89);
-    else if (kind === 'forestry_forwarder') _localSeatPos.set(0, 1.80, 0.70);
-    else if (kind === 'bogdan_a092') _localSeatPos.set(0.66, 1.48, 2.68);
-    else if (kind === 'bogdan_a091') _localSeatPos.set(0.64, 1.46, 2.54);
-    else if (kind === 'etalon_a079') _localSeatPos.set(0.64, 1.48, 2.50);
-    else if (kind === 'laz_695') _localSeatPos.set(0.64, 1.48, 3.30);
-    else if (kind === 'paz_3205') _localSeatPos.set(0.64, 1.48, 2.40);
-    else if (kind === 'zaz_tavria') _localSeatPos.set(0.34, 0.42, -0.18);
-    else if (kind === 'vaz_2103') _localSeatPos.set(0.35, 0.45, -0.14);
-    else if (kind === 'luaz_969') _localSeatPos.set(0.34, 0.72, -0.18);
+    else if (kind === 'k700') _localSeatPos.set(0, 2.25, 1.05);
+    else if (kind === 'johnDeere' || kind === 'fendt942' || kind === 'case380') _localSeatPos.set(0, 1.84, -0.70);
+    else if (kind === 'man') _localSeatPos.set(0.58, 2.16, 2.02);
+    else if (kind === 'forestry_harvester') _localSeatPos.set(0.07, 2.18, 0.54);
+    else if (kind === 'forestry_forwarder') _localSeatPos.set(0, 1.673, 1.167);
+    else if (kind === 'bogdan_a092') _localSeatPos.set(0.66, 1.32, 2.50);
+    else if (kind === 'laz_695') _localSeatPos.set(0.68, 1.42, 4.02);
+    else if (kind === 'paz_3205') _localSeatPos.set(0.62, 1.38, 2.75);
+    else if (kind === 'vaz_2101') _localSeatPos.set(0.35, 0.48, 0.14);
+    else if (
+      kind === 'vaz_2103' ||
+      kind === 'vaz_2104' ||
+      kind === 'vaz_2105' ||
+      kind === 'vaz_2106' ||
+      kind === 'vaz_2107'
+    ) _localSeatPos.set(0.34, 0.46, 0.06);
+    else if (kind === 'vis_2345') _localSeatPos.set(0.34, 0.48, 0.38);
+    else if (kind === 'luaz_969') _localSeatPos.set(0.38, 0.94, 0.04);
     else if (kind === 'kraz_255') _localSeatPos.set(0.52, 1.72, 0.72);
-    else if (kind === 'gaz_66' || kind === 'gaz_66_kung' || kind === 'gaz_66_open') _localSeatPos.set(0.54, 1.44, 1.62);
-    else if (kind === 'gaz_52') _localSeatPos.set(0.44, 1.24, 0.46);
-    else if (kind === 'ural_tractor') _localSeatPos.set(0.52, 1.66, 0.58);
-    else if (kind === 'zil131_tractor' || kind === 'zil131_tanker') _localSeatPos.set(0.48, 1.46, 0.52);
-    else if (kind === 'kamaz_tractor') _localSeatPos.set(0.56, 1.66, 1.88);
-    else if (kind === 'maz_500') _localSeatPos.set(0.58, 1.66, 2.27);
-    else if (kind === 'maz_503' || kind === 'maz_504') _localSeatPos.set(0.58, 1.66, 1.74);
-    else if (isCombineKind(kind)) _localSeatPos.set(0, 2.38, 1.12);
+    else if (kind === 'gaz_66' || kind === 'gaz_66_kung' || kind === 'gaz_66_open') _localSeatPos.set(0.50, 1.48, 1.72);
+    else if (kind === 'gaz_52') _localSeatPos.set(0.42, 1.34, 0.96);
+    else if (kind === 'ural_tractor' || kind === 'ural_tipper') _localSeatPos.set(0.46, 1.56, 0.92);
+    else if (kind === 'zil131_tractor' || kind === 'zil131_tanker') _localSeatPos.set(0.50, 1.48, 1.04);
+    else if (kind === 'kamaz_tractor') _localSeatPos.set(0.64, 1.80, 2.86);
+    else if (kind === 'maz_500' || kind === 'maz_503' || kind === 'maz_504') _localSeatPos.set(0.58, 1.66, 1.72);
+    else if (isCombineKind(kind)) _localSeatPos.set(0, 1.86, 1.90);
+    else if (kind === 'niva') _localSeatPos.set(0.35, 0.56, -0.12);
     else _localSeatPos.set(0.35, 0.62, -0.18);
   }
 
@@ -7252,32 +7561,165 @@ export class FarmSceneManager {
 
     const spreadX =
       av.kind === 'niva'
-        ? 0.54
-        : av.kind === 't25'
-          ? 0.34
-          : av.kind === 'zil130'
-            ? 0.76
-            : av.kind === 'kamaz' || av.kind === 'man'
-              ? 0.86
-              : 0.72;
+        ? 0.56
+        : av.kind === 'vaz_2101'
+          ? 0.62
+          : av.kind === 'uaz452'
+            ? 0.64
+            : av.kind === 'luaz_969'
+              ? 0.58
+              : av.kind === 'vaz_2103' ||
+              av.kind === 'vaz_2104' ||
+              av.kind === 'vaz_2105' ||
+              av.kind === 'vaz_2106' ||
+              av.kind === 'vaz_2107' ||
+              av.kind === 'vis_2345'
+            ? 0.60
+            : av.kind === 't25'
+            ? 0.4
+            : av.kind === 'johnDeere' || av.kind === 'fendt942' || av.kind === 'case380'
+              ? 0.44
+            : av.kind === 'mtz82'
+              ? 0.16
+              : av.kind === 't150k'
+                ? 0.58
+                : av.kind === 'forestry_harvester'
+                  ? 0.46
+                  : av.kind === 'forestry_forwarder'
+                    ? 0.56
+                : av.kind === 'bogdan_a092'
+                  ? 0.75
+                  : av.kind === 'paz_3205'
+                    ? 0.88
+                    : av.kind === 'laz_695'
+                      ? 0.86
+                      : av.kind === 'k700'
+                        ? 0.64
+                  : av.kind === 'gaz_52'
+                    ? 0.71
+                    : av.kind === 'maz_500' || av.kind === 'maz_503' || av.kind === 'maz_504'
+                      ? 0.795
+              : av.kind === 'zil130' || av.kind === 'zil130_tanker'
+              ? 0.769
+              : av.kind === 'kamaz' || av.kind === 'kamaz_tractor'
+                ? 0.72
+                : av.kind === 'ural_tractor' || av.kind === 'ural_tipper' || av.kind === 'zil131_tractor' || av.kind === 'zil131_tanker'
+                  ? 0.86
+                : av.kind === 'gaz_66' || av.kind === 'gaz_66_kung' || av.kind === 'gaz_66_open'
+                  ? 0.78
+                : av.kind === 'man'
+                  ? 0.98
+                  : 0.72;
     const mountY =
       av.kind === 'niva'
-        ? 0.74
-        : av.kind === 'zil130' || av.kind === 'uaz452'
-          ? 0.98
-          : isCombineKind(av.kind)
-            ? 2.15
-            : 1.18;
+        ? 0.69
+        : av.kind === 'vaz_2101'
+          ? 0.65
+          : av.kind === 'vaz_2103' ||
+              av.kind === 'vaz_2104' ||
+              av.kind === 'vaz_2105' ||
+              av.kind === 'vaz_2106' ||
+              av.kind === 'vaz_2107' ||
+              av.kind === 'vis_2345'
+            ? 0.62
+            : av.kind === 't25'
+            ? 0.86
+            : av.kind === 'johnDeere' || av.kind === 'fendt942' || av.kind === 'case380'
+              ? 1.52
+            : av.kind === 'mtz82'
+              ? 1.31
+              : av.kind === 't150k'
+                ? 1.56
+                : av.kind === 'forestry_harvester'
+                  ? 1.12
+                  : av.kind === 'forestry_forwarder'
+                    ? 1.14
+                : av.kind === 'bogdan_a092'
+                  ? 0.67
+                  : av.kind === 'paz_3205'
+                    ? 0.76
+                    : av.kind === 'laz_695'
+                      ? 0.72
+                      : av.kind === 'k700'
+                        ? 1.48
+                  : av.kind === 'gaz_52'
+                    ? 1.11
+                    : av.kind === 'maz_500' || av.kind === 'maz_503' || av.kind === 'maz_504'
+                      ? 1.231
+              : av.kind === 'ural_tractor' || av.kind === 'ural_tipper'
+              ? 1.02
+              : av.kind === 'man'
+                ? 1.07
+                : av.kind === 'uaz452'
+                  ? 0.98
+                  : av.kind === 'luaz_969'
+                    ? 1.02
+                    : av.kind === 'kamaz' || av.kind === 'kamaz_tractor'
+                    ? 0.84
+                    : av.kind === 'zil131_tractor' || av.kind === 'zil131_tanker'
+                      ? 1.24
+                    : av.kind === 'gaz_66' || av.kind === 'gaz_66_kung' || av.kind === 'gaz_66_open'
+                      ? 1.32
+                    : av.kind === 'zil130' || av.kind === 'zil130_tanker'
+                      ? 1.07
+                    : isCombineKind(av.kind)
+                      ? 3.20
+                    : 1.18;
     const mountZ =
       av.kind === 'niva'
-        ? 1.85
-        : av.kind === 't25'
-          ? 1.45
-          : av.kind === 'zil130'
-            ? 2.92
-            : av.kind === 'kamaz' || av.kind === 'man'
-              ? 3.15
-              : 2.35;
+        ? 1.74
+        : av.kind === 'vaz_2101'
+          ? 1.98
+          : av.kind === 'uaz452'
+            ? 2.12
+            : av.kind === 'luaz_969'
+              ? 1.85
+              : av.kind === 'vaz_2103' ||
+              av.kind === 'vaz_2104' ||
+              av.kind === 'vaz_2105' ||
+              av.kind === 'vaz_2106' ||
+              av.kind === 'vaz_2107' ||
+              av.kind === 'vis_2345'
+            ? 1.95
+            : av.kind === 't25'
+            ? 1.45
+            : av.kind === 'johnDeere' || av.kind === 'fendt942' || av.kind === 'case380'
+              ? 2.38
+            : av.kind === 'mtz82'
+              ? 1.72
+              : av.kind === 't150k'
+                ? 3.78
+                : av.kind === 'forestry_harvester'
+                  ? 3.21
+                  : av.kind === 'forestry_forwarder'
+                    ? 3.58
+                : av.kind === 'bogdan_a092'
+                  ? 3.58
+                  : av.kind === 'paz_3205'
+                    ? 3.45
+                    : av.kind === 'laz_695'
+                      ? 5.06
+                      : av.kind === 'k700'
+                        ? 3.38
+                  : av.kind === 'gaz_52'
+                    ? 3.05
+                    : av.kind === 'maz_500' || av.kind === 'maz_503' || av.kind === 'maz_504'
+                      ? 2.58
+              : av.kind === 'zil130' || av.kind === 'zil130_tanker'
+              ? 3.02
+              : av.kind === 'kamaz' || av.kind === 'kamaz_tractor'
+                ? 3.92
+                : av.kind === 'ural_tractor' || av.kind === 'ural_tipper'
+                  ? 3.25
+                  : av.kind === 'zil131_tractor' || av.kind === 'zil131_tanker'
+                    ? 3.24
+                  : av.kind === 'gaz_66' || av.kind === 'gaz_66_kung' || av.kind === 'gaz_66_open'
+                    ? 2.74
+                  : isCombineKind(av.kind)
+                    ? 2.96
+                  : av.kind === 'man'
+                    ? 3.05
+                    : 2.35;
 
     const anchor = av.additionalRig?.frontFramePivot ?? getRigTiltGroup(av);
     if (anchor) {
@@ -7327,6 +7769,7 @@ export class FarmSceneManager {
       const lit = v.appearance.headlightsOn;
       const blink = v.appearance.hazardsOn && blinkOn;
       v.kamazRig?.setLightingState(lit, blink);
+      v.zilRig?.setLightingState?.(lit, blink);
       v.t25Rig?.setLightingState(lit, blink);
       v.additionalRig?.setLightingState(lit, blink);
     }
@@ -7438,31 +7881,53 @@ export class FarmSceneManager {
         const cosY = Math.cos(av.pose.yaw);
         // Eye height ~0.62m above seated pelvis + slight forward nudge so windshield & steering wheel frame cleanly!
         const fwdNudge =
-          av.kind === 'niva' || av.kind === 'uaz452' || av.kind === 'zaz_tavria' || av.kind === 'vaz_2103'
+          av.kind === 'niva'
+            ? 0.30
+            : av.kind === 'uaz452'
+              ? 0.24
+              : av.kind === 'luaz_969'
+                ? 0.24
+                : av.kind === 'vaz_2101' ||
+          av.kind === 'vaz_2103' ||
+          av.kind === 'vaz_2104' ||
+          av.kind === 'vaz_2105' ||
+          av.kind === 'vaz_2106' ||
+          av.kind === 'vaz_2107' ||
+          av.kind === 'vis_2345'
             ? 0.22
             : isCombineKind(av.kind)
               ? 0.42
               : av.kind === 'bogdan_a092' ||
-                  av.kind === 'bogdan_a091' ||
-                  av.kind === 'etalon_a079' ||
                   av.kind === 'laz_695' ||
                   av.kind === 'paz_3205'
                 ? 0.36
                 : av.kind === 'man' || av.kind === 'kamaz' || av.kind === 'kamaz_tractor' || av.kind === 'gaz_66' || av.kind === 'gaz_66_kung' || av.kind === 'gaz_66_open' || av.kind === 'maz_500' || av.kind === 'maz_503' || av.kind === 'maz_504'
                   ? 0.34
-                  : 0.20;
+                  : av.kind === 'johnDeere'
+                    ? 0.32
+                    : 0.20;
         const eyeLift =
           av.kind === 'niva'
-            ? 0.56
-            : av.kind === 'zaz_tavria' || av.kind === 'vaz_2103'
-              ? 0.72
+            ? 0.76
+            : av.kind === 'uaz452'
+              ? 0.54
+            : av.kind === 'vaz_2101' ||
+                av.kind === 'vaz_2103' ||
+                av.kind === 'vaz_2104' ||
+                av.kind === 'vaz_2105' ||
+                av.kind === 'vaz_2106' ||
+                av.kind === 'vaz_2107' ||
+                av.kind === 'vis_2345'
+              ? 0.68
               : av.kind === 'luaz_969'
-                ? 0.66
+                ? 0.62
                 : av.kind === 't25' || av.kind === 'mtz82' || av.kind === 'yumz6'
                   ? 0.64
-                  : isCombineKind(av.kind)
-                    ? 0.70
-                    : 0.62;
+                  : av.kind === 'johnDeere'
+                    ? 0.32
+                    : isCombineKind(av.kind)
+                      ? 0.70
+                      : 0.62;
         const eyeX = seat.x + sinY * fwdNudge;
         const eyeY = seat.y + eyeLift;
         const eyeZ = seat.z + cosY * fwdNudge;
@@ -7689,7 +8154,9 @@ export class FarmSceneManager {
       timeOfDay: this.timeOfDay,
       gameTimeHours: this.gameTimeHours,
       timeScale: this.timeScale,
-      speedKmh: Math.round(Math.abs(activeSpeed) * 3.6),
+      speedKmh: Math.round(
+        this.playerMode === 'driving' ? this.displayedSpeedKmh : Math.abs(activeSpeed) * 3.6,
+      ),
       money: this.money,
       firstCapitalTarget: FIRST_CAPITAL_TARGET,
       balesMadeCount: this.balesMadeCount,
@@ -7974,6 +8441,16 @@ export class FarmSceneManager {
       else this.toggleBodyPart('all');
     }
     else if (code === 'KeyG') this.toggleHitchImplement();
+    else if (code === 'KeyB' || code === 'Numpad5') {
+      if (this.getActiveVehicle().additionalRig?.craneRig) {
+        this.setCraneInput({ action: true });
+      }
+    }
+    else if (code === 'KeyR' || code === 'Numpad0') {
+      if (this.getActiveVehicle().additionalRig?.craneRig) {
+        this.setCraneInput({ reset: true });
+      }
+    }
     else if (code === 'KeyX') this.toggleTrailerDump();
     else if (code === 'KeyY') this.toggleHiredWorker();
     else if (code === 'KeyN') {
@@ -7990,7 +8467,6 @@ export class FarmSceneManager {
     }
     else if (code === 'KeyN') this.toggleSeederLid();
     else if (code === 'KeyK') this.triggerHorn();
-    else if (code === 'KeyR') this.resetVehicles();
     else if (code === 'KeyT') this.teleportToShop();
     else if (code === 'KeyU') this.buyField();
     else if (code === 'KeyJ') this.toggleDriveTrain();
@@ -8026,6 +8502,12 @@ export class FarmSceneManager {
   private handleContextLost = (e: Event) => {
     e.preventDefault();
     this.onContextLostCb?.();
+  };
+
+  private handleContextRestored = () => {
+    if (this.disposed) return;
+    this.onContextRestoredCb?.();
+    this.renderer.render(this.scene, this.camera);
   };
 
   private handleResize = () => {
@@ -8156,6 +8638,7 @@ export class FarmSceneManager {
           isRented: imp.isRented,
           carriedVehicleId: imp.carriedVehicleId ?? null,
         })),
+        worldState: this.farmWorld.exportWorldState(),
       };
       localStorage.setItem(FarmSceneManager.SAVE_KEY, JSON.stringify(payload));
       if (showToast) {
@@ -8214,6 +8697,9 @@ export class FarmSceneManager {
       }
       if (data.livestockCare && typeof data.livestockCare === 'object') {
         Object.assign(this.livestockCare, data.livestockCare);
+      }
+      if (data.worldState && typeof data.worldState === 'object') {
+        this.farmWorld.importWorldState(data.worldState);
       }
 
       // 1. Restore ALL implements (including starter, shop-bought & hijacked NPC field/highway implements!)
@@ -8286,12 +8772,27 @@ export class FarmSceneManager {
           }
           let v = this.fleet.find((fv) => fv.id === sv.id);
           if (!v && sv.kind) {
+            const rawKind = sv.kind as string;
+            const wasTavria = rawKind === 'zaz_tavria';
+            const wasBogdan91 = rawKind === 'bogdan_a091' || rawKind === 'etalon_a079';
+            const migratedKind = (wasTavria ? 'vaz_2104' : wasBogdan91 ? 'bogdan_a092' : rawKind) as VehicleKind;
+            const migratedName = wasTavria
+              ? sv.id === 'city_starter_tavria'
+                ? 'ВАЗ-2104 (Місто)'
+                : 'ВАЗ-2104 «Жигулі»'
+              : wasBogdan91
+                ? rawKind === 'etalon_a079'
+                  ? sv.isRented
+                    ? 'Автобус Богдан А092 (Оренда)'
+                    : 'Автобус Богдан А092'
+                  : String(sv.name ?? 'Автобус Богдан А092').replace('А091', 'А092')
+                : (sv.name ?? migratedKind);
             const paintId: PaintPresetId = sv.paintId ?? 'cobalt';
-            const rigs = this.buildVehicleRig(sv.kind as VehicleKind, paintId, false);
+            const rigs = this.buildVehicleRig(migratedKind, paintId, false);
             const newV: FleetVehicle = {
               id: sv.id,
-              kind: sv.kind as VehicleKind,
-              name: sv.name ?? sv.kind,
+              kind: migratedKind,
+              name: migratedName,
               pose: {
                 x: sv.x ?? 0,
                 z: sv.z ?? 0,
@@ -8346,8 +8847,10 @@ export class FarmSceneManager {
             if (v.nivaRig) v.nivaRig.paintMat.color.set(preset.hex);
             else if (v.zilRig) v.zilRig.cabPaintMat.color.set(sv.paintId === 'cobalt' ? ZIL_DEFAULT_COLORS.cabBlue : preset.hex);
             else if (v.kamazRig) v.kamazRig.cabPaintMat.color.set(sv.paintId === 'ochre' ? KAMAZ_DEFAULT_COLORS.cabOrange : preset.hex);
-            else if (v.t25Rig) v.t25Rig.bodyPaintMat.color.set(sv.paintId === 'cherry' ? '#D1421F' : preset.hex);
-            else if (v.additionalRig) v.additionalRig.paintMaterial.color.set(preset.hex);
+            else if (v.t25Rig) v.t25Rig.setPaintHex(sv.paintId === 'cherry' ? '#D1421F' : preset.hex);
+            else if (v.additionalRig) {
+              v.additionalRig.paintMaterial.color.set(this.resolveAdditionalPaintHex(v.kind, sv.paintId));
+            }
           }
           v.attachedImplementId = sv.attachedImplementId ?? null;
           if (v.attachedImplementId) {
@@ -8406,6 +8909,7 @@ export class FarmSceneManager {
     dom.removeEventListener('wheel', this.handleWheel);
     dom.removeEventListener('contextmenu', this.handleContextMenu);
     dom.removeEventListener('webglcontextlost', this.handleContextLost);
+    dom.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
@@ -8466,13 +8970,8 @@ export class FarmSceneManager {
     this.farmWorld.dispose();
     this.materials.dispose();
     this.textures.dispose();
-    this.envRT.dispose();
+    this.envRT?.dispose();
 
-    this.scene.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        (obj as THREE.Mesh).geometry?.dispose();
-      }
-    });
     this.renderer.dispose();
     if (dom.parentNode === this.container) {
       this.container.removeChild(dom);

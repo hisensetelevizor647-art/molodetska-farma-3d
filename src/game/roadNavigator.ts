@@ -1,4 +1,4 @@
-import { MAP_ROADS, WATER_LEVEL_Y } from './mapLayout';
+import { CITY_BOUNDS, FARM_BRIDGES, MAP_ROADS, WATER_LEVEL_Y } from './mapLayout';
 import { driveSurfaceHeightAt, isDeepWaterAt } from './terrainMath';
 
 /**
@@ -378,4 +378,166 @@ export function computeRoadRoute(
     totalDistanceM += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
   }
   return { points, totalDistanceM: Math.round(totalDistanceM) };
+}
+
+export interface RoadContext {
+  onRoad: boolean;
+  surface: 'asphalt' | 'dirt' | 'offroad';
+  width: number;
+  lanes: number;
+  inCity: boolean;
+  onBridge: boolean;
+  recommendedLaneOffset: number;
+  speedLimitMs: number;
+}
+
+/**
+ * Samples the road surface, lane count, city/bridge zone, safe right-hand lane offset,
+ * and recommended speed limit (m/s) at world position (x, z).
+ */
+export function sampleRoadContextAt(x: number, z: number): RoadContext {
+  const inCity =
+    x >= CITY_BOUNDS.minX &&
+    x <= CITY_BOUNDS.maxX &&
+    z >= CITY_BOUNDS.minZ &&
+    z <= CITY_BOUNDS.maxZ;
+
+  let onBridge = false;
+  for (let i = 0; i < FARM_BRIDGES.length; i++) {
+    const b = FARM_BRIDGES[i];
+    if (
+      Math.abs(x - b.x) <= b.width * 0.5 + 2.5 &&
+      Math.abs(z - b.z) <= b.length * 0.5 + 2.5
+    ) {
+      onBridge = true;
+      break;
+    }
+  }
+
+  let bestDist = Infinity;
+  let bestRoad: (typeof MAP_ROADS)[number] | null = null;
+  for (let i = 0; i < MAP_ROADS.length; i++) {
+    const r = MAP_ROADS[i];
+    const p = projectPointToSeg(x, z, r.x1, r.z1, r.x2, r.z2);
+    const halfW = r.width * 0.5 + 1.5;
+    if (p.dist <= halfW && p.dist < bestDist) {
+      bestDist = p.dist;
+      bestRoad = r;
+    }
+  }
+
+  if (!bestRoad) {
+    return {
+      onRoad: false,
+      surface: 'offroad',
+      width: 0,
+      lanes: 0,
+      inCity,
+      onBridge,
+      recommendedLaneOffset: 0,
+      speedLimitMs: onBridge ? 10.5 : inCity ? 9.5 : 8.0,
+    };
+  }
+
+  const lanes = bestRoad.lanes ?? (bestRoad.width >= 20 ? 6 : 2);
+  const surface = bestRoad.surface;
+  const recommendedLaneOffset =
+    lanes >= 6
+      ? 5.6
+      : surface === 'asphalt' && bestRoad.width >= 7.0
+        ? Math.min(2.4, bestRoad.width * 0.25)
+        : Math.min(1.15, bestRoad.width * 0.16);
+
+  const speedLimitMs = onBridge
+    ? 10.5
+    : inCity
+      ? 9.5
+      : lanes >= 6
+        ? 18.0
+        : surface === 'asphalt' && bestRoad.width >= 8.4
+          ? 14.5
+          : surface === 'asphalt'
+            ? 11.5
+            : 8.5;
+
+  return {
+    onRoad: true,
+    surface,
+    width: bestRoad.width,
+    lanes,
+    inCity,
+    onBridge,
+    recommendedLaneOffset,
+    speedLimitMs,
+  };
+}
+
+/**
+ * Offsets a centerline road route into the right-hand driving lane (Three.js +Z forward, -X right)
+ * and inserts smooth pre-turn approach & post-turn exit waypoints at intersections/T-junctions.
+ */
+export function applyRightLaneTrafficRules(points: RoutePoint[]): RoutePoint[] {
+  if (points.length < 3) return points.slice();
+
+  const segOffsets: { rx: number; rz: number; dx: number; dz: number; len: number; offset: number }[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-3) {
+      segOffsets.push({ rx: 0, rz: 0, dx: 0, dz: 0, len: 0, offset: 0 });
+      continue;
+    }
+    const midX = (a.x + b.x) * 0.5;
+    const midZ = (a.z + b.z) * 0.5;
+    const ctx = sampleRoadContextAt(midX, midZ);
+    // For forward vector (dx, dz), right-hand normal in XZ (+Z forward, +X left, -X right) is (-dz/len, dx/len)
+    const rx = -dz / len;
+    const rz = dx / len;
+    segOffsets.push({
+      rx,
+      rz,
+      dx: dx / len,
+      dz: dz / len,
+      len,
+      offset: ctx.onRoad ? ctx.recommendedLaneOffset : 0,
+    });
+  }
+
+  const out: RoutePoint[] = [{ x: points[0].x, z: points[0].z }];
+  for (let i = 1; i < points.length - 1; i++) {
+    const p = points[i];
+    const prev = segOffsets[i - 1];
+    const next = segOffsets[i];
+    if (prev.len < 1e-3 || next.len < 1e-3) {
+      out.push({ x: p.x, z: p.z });
+      continue;
+    }
+    const dot = Math.max(-1, Math.min(1, prev.dx * next.dx + prev.dz * next.dz));
+    const turnAngle = Math.acos(dot);
+
+    if (turnAngle > 0.35) {
+      // Smooth right-lane approach before intersection & exit after turn
+      const backDist = Math.min(6.5, prev.len * 0.42);
+      const fwdDist = Math.min(6.5, next.len * 0.42);
+      out.push({
+        x: p.x - prev.dx * backDist + prev.rx * prev.offset,
+        z: p.z - prev.dz * backDist + prev.rz * prev.offset,
+      });
+      out.push({
+        x: p.x + next.dx * fwdDist + next.rx * next.offset,
+        z: p.z + next.dz * fwdDist + next.rz * next.offset,
+      });
+    } else {
+      // Straight continuation: average adjacent right-hand lane offsets
+      const ox = (prev.rx * prev.offset + next.rx * next.offset) * 0.5;
+      const oz = (prev.rz * prev.offset + next.rz * next.offset) * 0.5;
+      out.push({ x: p.x + ox, z: p.z + oz });
+    }
+  }
+  const last = points[points.length - 1];
+  out.push({ x: last.x, z: last.z });
+  return out;
 }

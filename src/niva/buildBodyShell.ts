@@ -182,7 +182,7 @@ function createWindowFrame(
  * Builds a heavy-duty rounded wrap-around matte-black off-road bumper
  * matching the user's request ("заокруглений великий чорний бампер")
  */
-function buildRoundedBlackBumper(
+export function buildRoundedBlackBumper(
   isFront: boolean,
   mats: NivaMaterials,
 ): THREE.Group {

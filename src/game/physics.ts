@@ -146,20 +146,24 @@ export const DRIVE_SPECS: Record<VehicleKind, DriveHandlingSpec> = {
   combine_nh: { id: 'combine_nh', maxForwardSpeed: 10.6, maxReverseSpeed: 4.2, accel: 5.2, brakeDecel: 15.5, drag: 2.6, maxSteerRad: 0.43, wheelbase: 2.85, wheelRadius: 0.76, collisionRadius: 2.6, visualLength: 6.3 },
   forestry_harvester: { id: 'forestry_harvester', maxForwardSpeed: 10.2, maxReverseSpeed: 4.5, accel: 5.8, brakeDecel: 16.5, drag: 2.5, maxSteerRad: 0.46, wheelbase: 3.1, wheelRadius: 0.68, collisionRadius: 2.2, visualLength: 6.4 },
   forestry_forwarder: { id: 'forestry_forwarder', maxForwardSpeed: 12.4, maxReverseSpeed: 5.0, accel: 6.4, brakeDecel: 17.0, drag: 2.4, maxSteerRad: 0.48, wheelbase: 3.2, wheelRadius: 0.56, collisionRadius: 2.1, visualLength: 6.6 },
-  bogdan_a092: { id: 'bogdan_a092', maxForwardSpeed: 20.8, maxReverseSpeed: 6.0, accel: 6.5, brakeDecel: 17.0, drag: 1.9, maxSteerRad: 0.56, wheelbase: 3.82, wheelRadius: 0.42, collisionRadius: 2.25, visualLength: 7.55, rearPivotOffset: 1.85 },
-  bogdan_a091: { id: 'bogdan_a091', maxForwardSpeed: 20.5, maxReverseSpeed: 6.0, accel: 6.6, brakeDecel: 17.0, drag: 1.9, maxSteerRad: 0.56, wheelbase: 3.70, wheelRadius: 0.41, collisionRadius: 2.20, visualLength: 7.25, rearPivotOffset: 1.75 },
-  etalon_a079: { id: 'etalon_a079', maxForwardSpeed: 20.2, maxReverseSpeed: 5.8, accel: 6.4, brakeDecel: 16.8, drag: 1.9, maxSteerRad: 0.56, wheelbase: 3.70, wheelRadius: 0.41, collisionRadius: 2.20, visualLength: 7.20, rearPivotOffset: 1.78 },
+  bogdan_a092: { id: 'bogdan_a092', maxForwardSpeed: 20.8, maxReverseSpeed: 6.0, accel: 6.5, brakeDecel: 17.0, drag: 1.9, maxSteerRad: 0.56, wheelbase: 3.65, wheelRadius: 0.447, collisionRadius: 2.25, visualLength: 7.05, rearPivotOffset: 1.18 },
   laz_695: { id: 'laz_695', maxForwardSpeed: 19.8, maxReverseSpeed: 5.6, accel: 5.8, brakeDecel: 16.0, drag: 1.9, maxSteerRad: 0.54, wheelbase: 4.30, wheelRadius: 0.46, collisionRadius: 2.40, visualLength: 8.75, rearPivotOffset: 2.05 },
   paz_3205: { id: 'paz_3205', maxForwardSpeed: 21.0, maxReverseSpeed: 6.2, accel: 6.8, brakeDecel: 17.2, drag: 1.95, maxSteerRad: 0.58, wheelbase: 3.55, wheelRadius: 0.41, collisionRadius: 2.15, visualLength: 7.00, rearPivotOffset: 1.70 },
-  zaz_tavria: { id: 'zaz_tavria', maxForwardSpeed: 25.5, maxReverseSpeed: 8.0, accel: 11.8, brakeDecel: 24.5, drag: 2.3, maxSteerRad: 0.58, wheelbase: 2.32, wheelRadius: 0.295, collisionRadius: 1.32, visualLength: 3.72, rearPivotOffset: 1.08 },
-  vaz_2103: { id: 'vaz_2103', maxForwardSpeed: 27.2, maxReverseSpeed: 8.2, accel: 12.2, brakeDecel: 24.5, drag: 2.25, maxSteerRad: 0.58, wheelbase: 2.42, wheelRadius: 0.305, collisionRadius: 1.38, visualLength: 4.10, rearPivotOffset: 1.18 },
-  luaz_969: { id: 'luaz_969', maxForwardSpeed: 19.5, maxReverseSpeed: 7.0, accel: 9.8, brakeDecel: 22.0, drag: 2.5, maxSteerRad: 0.58, wheelbase: 2.05, wheelRadius: 0.33, collisionRadius: 1.25, visualLength: 3.40, rearPivotOffset: 0.96 },
+  vaz_2101: { id: 'vaz_2101', maxForwardSpeed: 26.8, maxReverseSpeed: 8.0, accel: 11.8, brakeDecel: 24.0, drag: 2.25, maxSteerRad: 0.58, wheelbase: 2.52, wheelRadius: 0.298, collisionRadius: 1.38, visualLength: 4.23, rearPivotOffset: 1.03 },
+  vaz_2103: { id: 'vaz_2103', maxForwardSpeed: 27.2, maxReverseSpeed: 8.2, accel: 12.2, brakeDecel: 24.5, drag: 2.25, maxSteerRad: 0.58, wheelbase: 2.42, wheelRadius: 0.275, collisionRadius: 1.38, visualLength: 4.12, rearPivotOffset: 1.18 },
+  vaz_2104: { id: 'vaz_2104', maxForwardSpeed: 26.4, maxReverseSpeed: 8.0, accel: 11.6, brakeDecel: 24.0, drag: 2.28, maxSteerRad: 0.58, wheelbase: 2.42, wheelRadius: 0.275, collisionRadius: 1.38, visualLength: 4.04, rearPivotOffset: 1.18 },
+  vaz_2105: { id: 'vaz_2105', maxForwardSpeed: 26.8, maxReverseSpeed: 8.0, accel: 12.0, brakeDecel: 24.2, drag: 2.25, maxSteerRad: 0.58, wheelbase: 2.42, wheelRadius: 0.275, collisionRadius: 1.38, visualLength: 4.04, rearPivotOffset: 1.18 },
+  vaz_2106: { id: 'vaz_2106', maxForwardSpeed: 27.8, maxReverseSpeed: 8.4, accel: 12.6, brakeDecel: 24.6, drag: 2.22, maxSteerRad: 0.58, wheelbase: 2.42, wheelRadius: 0.275, collisionRadius: 1.38, visualLength: 4.11, rearPivotOffset: 1.18 },
+  vaz_2107: { id: 'vaz_2107', maxForwardSpeed: 28.0, maxReverseSpeed: 8.4, accel: 12.8, brakeDecel: 24.8, drag: 2.20, maxSteerRad: 0.58, wheelbase: 2.42, wheelRadius: 0.275, collisionRadius: 1.38, visualLength: 4.06, rearPivotOffset: 1.18 },
+  vis_2345: { id: 'vis_2345', maxForwardSpeed: 24.8, maxReverseSpeed: 7.4, accel: 10.6, brakeDecel: 23.0, drag: 2.35, maxSteerRad: 0.56, wheelbase: 2.61, wheelRadius: 0.275, collisionRadius: 1.44, visualLength: 4.25, rearPivotOffset: 1.24 },
+  luaz_969: { id: 'luaz_969', maxForwardSpeed: 23.5, maxReverseSpeed: 7.5, accel: 10.6, brakeDecel: 22.5, drag: 2.35, maxSteerRad: 0.58, wheelbase: 2.48, wheelRadius: 0.404, collisionRadius: 1.38, visualLength: 4.10, rearPivotOffset: 1.12 },
   kraz_255: { id: 'kraz_255', maxForwardSpeed: 19.7, maxReverseSpeed: 5.8, accel: 6.0, brakeDecel: 15.5, drag: 2.0, maxSteerRad: 0.50, wheelbase: 4.45, wheelRadius: 0.62, collisionRadius: 2.45, visualLength: 8.45, rearPivotOffset: 2.20 },
   gaz_66: { id: 'gaz_66', maxForwardSpeed: 21.8, maxReverseSpeed: 6.4, accel: 7.4, brakeDecel: 17.5, drag: 2.1, maxSteerRad: 0.54, wheelbase: 3.30, wheelRadius: 0.54, collisionRadius: 2.05, visualLength: 5.80, rearPivotOffset: 1.68 },
   gaz_66_kung: { id: 'gaz_66_kung', maxForwardSpeed: 20.6, maxReverseSpeed: 6.0, accel: 6.9, brakeDecel: 17.0, drag: 2.15, maxSteerRad: 0.53, wheelbase: 3.30, wheelRadius: 0.54, collisionRadius: 2.15, visualLength: 6.05, rearPivotOffset: 1.68 },
   gaz_66_open: { id: 'gaz_66_open', maxForwardSpeed: 22.4, maxReverseSpeed: 6.5, accel: 7.8, brakeDecel: 17.8, drag: 2.05, maxSteerRad: 0.55, wheelbase: 3.30, wheelRadius: 0.54, collisionRadius: 2.05, visualLength: 5.80, rearPivotOffset: 1.68 },
   gaz_52: { id: 'gaz_52', maxForwardSpeed: 21.2, maxReverseSpeed: 6.2, accel: 7.2, brakeDecel: 17.5, drag: 2.05, maxSteerRad: 0.56, wheelbase: 3.30, wheelRadius: 0.45, collisionRadius: 1.98, visualLength: 5.75, rearPivotOffset: 1.58 },
   ural_tractor: { id: 'ural_tractor', maxForwardSpeed: 21.4, maxReverseSpeed: 6.2, accel: 6.8, brakeDecel: 16.5, drag: 2.0, maxSteerRad: 0.54, wheelbase: 4.10, wheelRadius: 0.57, collisionRadius: 2.25, visualLength: 7.45, rearPivotOffset: 1.75 },
+  ural_tipper: { id: 'ural_tipper', maxForwardSpeed: 21.0, maxReverseSpeed: 6.0, accel: 6.5, brakeDecel: 16.5, drag: 2.0, maxSteerRad: 0.54, wheelbase: 4.10, wheelRadius: 0.57, collisionRadius: 2.25, visualLength: 7.45, rearPivotOffset: 1.75 },
   zil131_tractor: { id: 'zil131_tractor', maxForwardSpeed: 20.8, maxReverseSpeed: 6.0, accel: 6.6, brakeDecel: 16.5, drag: 2.0, maxSteerRad: 0.54, wheelbase: 3.85, wheelRadius: 0.54, collisionRadius: 2.15, visualLength: 7.04, rearPivotOffset: 1.72 },
   kamaz_tractor: { id: 'kamaz_tractor', maxForwardSpeed: 23.0, maxReverseSpeed: 6.6, accel: 7.0, brakeDecel: 17.0, drag: 1.9, maxSteerRad: 0.58, wheelbase: 3.55, wheelRadius: 0.50, collisionRadius: 2.05, visualLength: 6.18, rearPivotOffset: 1.78 },
   zil131_tanker: { id: 'zil131_tanker', maxForwardSpeed: 20.2, maxReverseSpeed: 5.8, accel: 6.2, brakeDecel: 16.0, drag: 2.05, maxSteerRad: 0.52, wheelbase: 3.85, wheelRadius: 0.54, collisionRadius: 2.20, visualLength: 7.15, rearPivotOffset: 1.72 },
@@ -250,7 +254,7 @@ export function getVehicleBumperCircles(
       { x: x - sinY * 1.1, z: z - cosY * 1.1, r },
     ];
   }
-  if (kind === 'bogdan_a092' || kind === 'bogdan_a091' || kind === 'etalon_a079' || kind === 'paz_3205') {
+  if (kind === 'bogdan_a092' || kind === 'paz_3205') {
     const r = 1.24;
     return [
       { x: x + sinY * 2.45, z: z + cosY * 2.45, r },
@@ -274,7 +278,7 @@ export function getVehicleBumperCircles(
       { x: x - sinY * 2.75, z: z - cosY * 2.75, r },
     ];
   }
-  if (kind === 'ural_tractor' || kind === 'zil131_tractor' || kind === 'zil131_tanker' || kind === 'zil130_tanker' || kind === 'maz_500') {
+  if (kind === 'ural_tractor' || kind === 'ural_tipper' || kind === 'zil131_tractor' || kind === 'zil131_tanker' || kind === 'zil130_tanker' || kind === 'maz_500') {
     const r = 1.28;
     return [
       { x: x + sinY * 2.25, z: z + cosY * 2.25, r },
@@ -298,7 +302,16 @@ export function getVehicleBumperCircles(
       { x: x - sinY * 1.75, z: z - cosY * 1.75, r },
     ];
   }
-  if (kind === 'zaz_tavria' || kind === 'luaz_969' || kind === 'vaz_2103') {
+  if (
+    kind === 'luaz_969' ||
+    kind === 'vaz_2101' ||
+    kind === 'vaz_2103' ||
+    kind === 'vaz_2104' ||
+    kind === 'vaz_2105' ||
+    kind === 'vaz_2106' ||
+    kind === 'vaz_2107' ||
+    kind === 'vis_2345'
+  ) {
     const r = 0.88;
     return [
       { x: x + sinY * 0.94, z: z + cosY * 0.94, r },
@@ -375,56 +388,58 @@ export function stepVehiclePhysics(
   otherVehicles: readonly VehicleObstacle[],
   dt: number,
   slopePitchRad = 0,
+  massRatio = 1.0,
 ): { next: VehiclePose; collided: boolean } {
   const clampedDt = Math.min(Math.max(dt, 0), 0.05);
   let { x, z, yaw, speed, steerAngle, wheelSpinRad, pitchLean, rollLean } = pose;
   const prevX = x;
   const prevZ = z;
 
-  // 1. Speed-sensitive progressive steering + crisp caster self-centering:
-  // Full nimble lock at yard/field speeds; smoothly attenuated lateral G-force at highway speed!
+  // 1. Speed-sensitive steering (even smoother progressive turn-in at high speed!)
   const absSpeed = Math.abs(speed);
-  const speedSteerFactor = 1 / (1 + absSpeed * 0.055 + absSpeed * absSpeed * 0.0042);
+  const speedSteerFactor = 1 / (1 + absSpeed * 0.062 + absSpeed * absSpeed * 0.0048);
   const targetSteer = input.steer * spec.maxSteerRad * speedSteerFactor;
   const isReturningOrCountering =
     Math.abs(input.steer) < 0.05 || (input.steer * steerAngle < -0.01);
   const steerRate = isReturningOrCountering
-    ? 10.5 + absSpeed * 0.28 // crisp self-centering & fast counter-steer recovery
-    : 5.4 / (1 + absSpeed * 0.045); // smooth progressive turn-in without twitching
+    ? 9.2 + absSpeed * 0.22 // crisp self-centering & fast counter-steer recovery
+    : 4.8 / (1 + absSpeed * 0.055); // smooth progressive turn-in without twitching
   const steerAlpha = 1 - Math.exp(-steerRate * clampedDt);
   steerAngle += (targetSteer - steerAngle) * steerAlpha;
 
-  // 2. Longitudinal acceleration / braking / drag + gentle slope resistance
-  const slopeAccel = Math.sin(slopePitchRad) * 3.4;
+  // 2. Weight-aware longitudinal acceleration / braking / drag + slope resistance
+  const clampedMass = Math.max(1.0, Math.min(2.8, massRatio));
+  const effMaxForward = spec.maxForwardSpeed / Math.pow(clampedMass, 0.16);
+  const effAccel = spec.accel / Math.pow(clampedMass, 0.58);
+  const effBrake = spec.brakeDecel / Math.pow(clampedMass, 0.28);
+  const slopeAccel = Math.sin(slopePitchRad) * (3.4 + (clampedMass - 1) * 2.2);
   let targetPitchLean = 0;
   if (input.handbrake) {
-    const decel = spec.brakeDecel * 1.25 * clampedDt;
+    const decel = effBrake * 1.25 * clampedDt;
     if (Math.abs(speed) <= decel) speed = 0;
     else speed -= Math.sign(speed) * decel;
     targetPitchLean = Math.sign(speed) * 0.035;
   } else if (input.throttle > 0.05) {
     if (speed < -0.5) {
-      speed += spec.brakeDecel * clampedDt;
+      speed += effBrake * clampedDt;
       targetPitchLean = -0.025;
     } else {
-      // Smooth progressive torque curve: brisk low-end launch that builds smoothly into top speed
-      // (never crawls like a snail, while giving a natural sense of rising velocity!)
-      const speedRatio = Math.max(0, Math.min(1, speed / Math.max(1, spec.maxForwardSpeed)));
+      const speedRatio = Math.max(0, Math.min(1, speed / Math.max(1, effMaxForward)));
       const torqueCurve = 1.32 - 0.52 * speedRatio * speedRatio;
       speed = Math.min(
-        spec.maxForwardSpeed,
-        speed + (input.throttle * spec.accel * torqueCurve + slopeAccel) * clampedDt,
+        effMaxForward,
+        speed + (input.throttle * effAccel * torqueCurve + slopeAccel) * clampedDt,
       );
       targetPitchLean = -0.024 * input.throttle * (1 - speedRatio * 0.45);
     }
   } else if (input.throttle < -0.05) {
     if (speed > 0.5) {
-      speed -= spec.brakeDecel * clampedDt;
+      speed -= effBrake * clampedDt;
       targetPitchLean = 0.032;
     } else {
       speed = Math.max(
         -spec.maxReverseSpeed,
-        speed + (input.throttle * spec.accel * 0.72 + slopeAccel) * clampedDt,
+        speed + (input.throttle * effAccel * 0.72 + slopeAccel) * clampedDt,
       );
       targetPitchLean = 0.018;
     }

@@ -7,6 +7,7 @@ import {
   HIGHWAY_LOOP_WAYPOINTS,
 } from '../game/config';
 import { localizeBanner, localizeEntityName, TRANSLATIONS, type LanguageId } from '../game/i18n';
+import { IconClose, IconCrane, IconKeyboard, IconLightbulb, IconLog, IconRefresh, IconSaw, IconSettings } from './GameIcons';
 import {
   CAR_WASH_POS,
   FARM_BRIDGES,
@@ -88,6 +89,7 @@ interface FarmHudProps {
   onDeliverBalesDepot: () => void;
   onBuyField: (fieldId?: string) => void;
   onTouchInput: (patch: { throttle?: number; steer?: number; handbrake?: boolean }) => void;
+  onCraneInput?: (patch: { yaw?: number; boom?: number; stick?: number; action?: boolean; reset?: boolean }) => void;
 }
 
 const LANDMARK_BADGE_COLORS: Record<
@@ -887,12 +889,22 @@ export function FarmHud({
   onDeliverBalesDepot,
   onBuyField,
   onTouchInput,
+  onCraneInput,
 }: FarmHudProps) {
   const t = TRANSLATIONS[language];
   const [fullMapOpen, setFullMapOpen] = useState(false);
   const [topActionsExpanded, setTopActionsExpanded] = useState(false);
   const [selectedMapFieldId, setSelectedMapFieldId] = useState<string | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [cranePadOpen, setCranePadOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [craneKnob, setCraneKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isForestryMachine =
+    hud.activeVehicleKind === 'forestry_harvester' || hud.activeVehicleKind === 'forestry_forwarder';
+
+  useEffect(() => {
+    if (!isForestryMachine) setCranePadOpen(false);
+  }, [isForestryMachine]);
 
   useEffect(() => {
     const checkTouch = () => {
@@ -966,18 +978,29 @@ export function FarmHud({
 
   // Vehicle-specific animated body controls — show ONLY buttons that actually work on the current vehicle!
   const hasDoors =
+    hud.activeVehicleKind === 'combine' ||
     hud.activeVehicleKind === 'niva' ||
+    hud.activeVehicleKind === 'uaz452' ||
     hud.activeVehicleKind === 'zil130' ||
-    hud.activeVehicleKind === 'kamaz' ||
-    hud.activeVehicleKind === 't25' ||
-    hud.activeVehicleKind === 'mtz82' ||
-    hud.activeVehicleKind === 'yumz6' ||
-    hud.activeVehicleKind === 'zaz_tavria' ||
+    hud.activeVehicleKind === 'zil130_tanker' ||
+    hud.activeVehicleKind === 'zil131_tractor' ||
+    hud.activeVehicleKind === 'zil131_tanker' ||
     hud.activeVehicleKind === 'vaz_2103' ||
+    hud.activeVehicleKind === 'vaz_2104' ||
+    hud.activeVehicleKind === 'vaz_2105' ||
+    hud.activeVehicleKind === 'vaz_2106' ||
+    hud.activeVehicleKind === 'vaz_2107' ||
+    hud.activeVehicleKind === 'vis_2345' ||
+    hud.activeVehicleKind === 'kamaz' ||
+    hud.activeVehicleKind === 'man' ||
+    hud.activeVehicleKind === 't25' ||
+    hud.activeVehicleKind === 'johnDeere' ||
+    hud.activeVehicleKind === 'mtz82' ||
+    hud.activeVehicleKind === 't150k' ||
+    hud.activeVehicleKind === 'yumz6' ||
+    hud.activeVehicleKind === 'vaz_2101' ||
     hud.activeVehicleKind === 'luaz_969' ||
-    hud.activeVehicleKind === 'bogdan_a091' ||
     hud.activeVehicleKind === 'bogdan_a092' ||
-    hud.activeVehicleKind === 'etalon_a079' ||
     hud.activeVehicleKind === 'laz_695' ||
     hud.activeVehicleKind === 'paz_3205' ||
     hud.activeVehicleKind === 'gaz_66' ||
@@ -986,21 +1009,14 @@ export function FarmHud({
     hud.activeVehicleKind === 'gaz_52' ||
     hud.activeVehicleKind === 'kraz_255' ||
     hud.activeVehicleKind === 'ural_tractor' ||
-    hud.activeVehicleKind === 'zil131_tractor' ||
-    hud.activeVehicleKind === 'zil131_tanker' ||
     hud.activeVehicleKind === 'kamaz_tractor' ||
-    hud.activeVehicleKind === 'zil130_tanker' ||
     hud.activeVehicleKind === 'maz_500' ||
     hud.activeVehicleKind === 'maz_503' ||
     hud.activeVehicleKind === 'maz_504';
   const hasHood =
-    hud.activeVehicleKind === 'niva' ||
-    hud.activeVehicleKind === 'zil130' ||
-    hud.activeVehicleKind === 'zil130_tanker' ||
     hud.activeVehicleKind === 'kamaz' ||
     hud.activeVehicleKind === 't25';
   const hasRear =
-    hud.activeVehicleKind === 'niva' ||
     hud.activeVehicleKind === 'zil130' ||
     hud.activeVehicleKind === 'kamaz';
   const hasAnyBodyPart = hasDoors || hasHood || hasRear;
@@ -1170,6 +1186,27 @@ export function FarmHud({
           </svg>
         </button>
 
+        {/* PC Controls Guide Lightbulb Button (desktop only, beside Settings) */}
+        {!isTouchDevice && (
+          <button
+            type="button"
+            tabIndex={-1}
+            title={t.controlsGuideTitle}
+            aria-label={t.controlsGuideTitle}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              setControlsOpen((v) => !v);
+            }}
+            className={`flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border shadow-lg transition ${
+              controlsOpen
+                ? 'border-amber-300 bg-amber-500 text-stone-950'
+                : 'border-amber-400/35 bg-[#161411]/92 text-amber-200 hover:border-amber-400 hover:bg-stone-800'
+            }`}
+          >
+            <IconLightbulb className="h-5 w-5" />
+          </button>
+        )}
+
         {/* Live Flowing 24h Game Clock + Full Settings & Elevator Market Modal Button */}
         <button
           type="button"
@@ -1185,7 +1222,7 @@ export function FarmHud({
           <span className="font-mono-num text-xs font-extrabold text-amber-300">
             {formatGameClock(hud.gameTimeHours)}
           </span>
-          <span className="text-sm leading-none">⚙</span>
+          <IconSettings className="h-4 w-4" />
         </button>
 
         <div className="rounded-lg border border-white/15 bg-[#161411]/92 px-3 py-1.5 text-right shadow-xl">
@@ -1347,8 +1384,7 @@ export function FarmHud({
                       : 'border-white/25 bg-[#161411]/88 text-amber-200'
                   }`}
                 >
-                  💡
-                </button>
+                  </button>
                 <button
                   type="button"
                   tabIndex={-1}
@@ -1358,8 +1394,7 @@ export function FarmHud({
                   }}
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-[#161411]/88 text-sm text-white shadow-lg active:bg-amber-400 active:text-stone-950"
                 >
-                  📯
-                </button>
+                  </button>
                 <button
                   type="button"
                   tabIndex={-1}
@@ -1369,8 +1404,7 @@ export function FarmHud({
                   }}
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-[#161411]/88 text-sm text-cyan-200 shadow-lg active:bg-cyan-400 active:text-stone-950"
                 >
-                  🎥
-                </button>
+                  </button>
                 {hasDoors && (
                   <button
                     type="button"
@@ -1498,6 +1532,140 @@ export function FarmHud({
             </div>
           </div>
         </>
+      )}
+
+      {/* PC CONTROLS GUIDE POPOVER (opened by Lightbulb icon beside Settings) */}
+      {!isTouchDevice && controlsOpen && (
+        <div className="pointer-events-auto fixed right-3 top-16 z-30 w-80 rounded-xl border border-amber-400/40 bg-[#141310]/96 p-3.5 text-stone-100 shadow-2xl backdrop-blur-sm">
+          <div className="mb-2.5 flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+              <IconKeyboard className="h-4 w-4" />
+              {t.controlsGuideTitle}
+            </div>
+            <button
+              type="button"
+              onClick={() => setControlsOpen(false)}
+              className="cursor-pointer rounded p-1 text-stone-400 transition hover:bg-white/10 hover:text-white"
+            >
+              <IconClose className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="space-y-2 text-[11px] leading-relaxed">
+            <div className="rounded-lg border border-white/10 bg-black/30 p-2">
+              <div className="font-bold text-emerald-300">{t.controlsSecDrive}</div>
+              <div className="text-stone-200">{t.controlsDriveText}</div>
+            </div>
+            <div className="rounded-lg border border-white/10 bg-black/30 p-2">
+              <div className="font-bold text-sky-300">{t.controlsSecFarm}</div>
+              <div className="text-stone-200">{t.controlsFarmText}</div>
+            </div>
+            <div className="rounded-lg border border-amber-400/25 bg-amber-950/20 p-2">
+              <div className="font-bold text-amber-300">{t.controlsSecCrane}</div>
+              <div className="text-stone-200">{t.controlsCraneText}</div>
+            </div>
+            <div className="rounded-lg border border-white/10 bg-black/30 p-2">
+              <div className="font-bold text-stone-300">{t.controlsSecOther}</div>
+              <div className="text-stone-200">{t.controlsOtherText}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FORESTRY CRANE MANIPULATOR BUTTON & TOGGLEABLE 2D JOYSTICK (MOBILE ONLY) */}
+      {!isOnFoot && isTouchDevice && isForestryMachine && onCraneInput && (
+        <div className="pointer-events-auto fixed bottom-24 right-3 z-20 flex flex-col items-end gap-2">
+          {cranePadOpen && (
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-amber-400/50 bg-[#141310]/94 p-3 shadow-2xl backdrop-blur-sm">
+              <div
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+                  const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+                  setCraneKnob({ x: nx, y: ny });
+                  onCraneInput({ yaw: -nx, boom: -ny });
+                }}
+                onPointerMove={(e) => {
+                  if (!e.buttons) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+                  const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+                  setCraneKnob({ x: nx, y: ny });
+                  onCraneInput({ yaw: -nx, boom: -ny });
+                }}
+                onPointerUp={() => {
+                  setCraneKnob({ x: 0, y: 0 });
+                  onCraneInput({ yaw: 0, boom: 0 });
+                }}
+                onPointerCancel={() => {
+                  setCraneKnob({ x: 0, y: 0 });
+                  onCraneInput({ yaw: 0, boom: 0 });
+                }}
+                className="relative flex h-28 w-28 touch-none select-none items-center justify-center rounded-full border-2 border-amber-300/60 bg-black/50"
+              >
+                <div
+                  style={{ transform: `translate(${craneKnob.x * 34}px, ${craneKnob.y * 34}px)` }}
+                  className="h-11 w-11 rounded-full border-2 border-amber-200 bg-amber-500/85 shadow-lg"
+                />
+              </div>
+              <div className="flex w-full gap-1.5">
+                <button
+                  type="button"
+                  onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onCraneInput({ stick: 1 }); }}
+                  onPointerUp={() => onCraneInput({ stick: 0 })}
+                  onPointerCancel={() => onCraneInput({ stick: 0 })}
+                  className="flex-1 rounded-lg border border-white/20 bg-white/10 px-2 py-1.5 text-xs font-extrabold text-white active:bg-amber-500 active:text-stone-950"
+                >
+                  ▲
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onCraneInput({ stick: -1 }); }}
+                  onPointerUp={() => onCraneInput({ stick: 0 })}
+                  onPointerCancel={() => onCraneInput({ stick: 0 })}
+                  className="flex-1 rounded-lg border border-white/20 bg-white/10 px-2 py-1.5 text-xs font-extrabold text-white active:bg-amber-500 active:text-stone-950"
+                >
+                  ▼
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => onCraneInput({ action: true })}
+                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-stone-950 transition hover:bg-amber-400"
+              >
+                {hud.activeVehicleKind === 'forestry_harvester' ? (
+                  <>
+                    <IconSaw className="h-3.5 w-3.5" /> {t.craneCutBtn}
+                  </>
+                ) : (
+                  <>
+                    <IconLog className="h-3.5 w-3.5" /> {t.craneGrabBtn}
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => onCraneInput({ reset: true })}
+                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-bold text-stone-200 hover:bg-white/20"
+              >
+                <IconRefresh className="h-3 w-3" /> {t.craneFoldBtn}
+              </button>
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCranePadOpen((v) => !v)}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold shadow-xl transition ${
+                cranePadOpen
+                  ? 'border-amber-300 bg-amber-500 text-stone-950'
+                  : 'border-amber-400/60 bg-[#171512]/90 text-amber-200 hover:bg-amber-500/25'
+              }`}
+            >
+              <IconCrane className="h-4 w-4" /> {t.craneBtn}
+            </button>
+          </div>
+        </div>
       )}
 
       {/* BOTTOM-CENTER STACK: Contextual Action Pills + Closeable Control/Color Panel */}
@@ -1661,8 +1829,8 @@ export function FarmHud({
               <>
                 <span className="text-emerald-300">
                   {hud.nearPlantedTree.mature
-                    ? `🌲 ${t.treeReadyLabel}`
-                    : `🌱 ${t.treeGrowingLabel} ${hud.nearPlantedTree.growthPct}%`}
+                    ? `${t.treeReadyLabel}`
+                    : `${t.treeGrowingLabel} ${hud.nearPlantedTree.growthPct}%`}
                 </span>
                 {!hud.nearPlantedTree.mature && (
                   <>
@@ -1763,8 +1931,8 @@ export function FarmHud({
                 {hud.nearLivestockFeed.label} · {t.livestockFeedPrompt}
               </div>
               <div className="mt-0.5 text-[10px] font-medium text-stone-300">
-                🥛 {hud.livestockCare.cowsMilkReady + hud.livestockCare.sheepMilkReady} · 💩{' '}
-                {hud.livestockCare.manureReady} · 💧 {hud.livestockCare.waterLevel}%
+                {hud.livestockCare.cowsMilkReady + hud.livestockCare.sheepMilkReady} · {' '}
+                {hud.livestockCare.manureReady} · {hud.livestockCare.waterLevel}%
               </div>
             </div>
           </button>
@@ -2677,7 +2845,7 @@ export function FarmHud({
                 </div>
                 {hud.ownedFieldIds.includes(selectedMapField.id) ? (
                   <span className="rounded bg-emerald-500/20 px-2.5 py-1 font-bold text-emerald-300">
-                    ✓ Ваше поле
+                    Ваше поле
                   </span>
                 ) : (
                   <button

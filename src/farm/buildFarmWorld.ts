@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { attachMapleTreesInstanced, type MapleTreePlacement } from './loadMapleTreeGlb';
+import { applyRealisticWheatToInstancedMeshes } from './loadWheatClusterGlb';
 import {
   DEALERSHIP_SPAWN_BAYS,
   ELEVATORS,
@@ -46,6 +48,21 @@ import { buildLivestock } from './buildLivestock';
 
 export type FieldWorkType = 'plow' | 'cultivate' | 'seed' | 'harvest';
 
+export interface SavedFarmWorldState {
+  /** [x, z, yaw, width, typeCode] where 0=plow, 1=cultivate, 2=seed, 3=harvest */
+  fieldWork?: [number, number, number, number, number][];
+  /** [x, z, radius] of mowed grass spots */
+  grassCuts?: [number, number, number][];
+  /** [x, z, yaw] of player/NPC spawned straw swaths after init */
+  swaths?: [number, number, number][];
+  /** [x, z, radius] of consumed straw swath spots */
+  consumedSwaths?: [number, number, number][];
+  /** [x, z, yaw, kindCode] where 0=wheat_square, 1=silage_round */
+  bales?: [number, number, number, number][];
+  /** [x, z, radius, kindCode] of collected world bale spots */
+  collectedBales?: [number, number, number, number][];
+}
+
 export interface FarmWorldRig {
   worldGroup: THREE.Group;
   colliders: BoxCollider[];
@@ -79,6 +96,8 @@ export interface FarmWorldRig {
   countFieldSwaths: (fieldId: string) => number;
   addLivestockAnimal: (kind: 'cow' | 'sheep' | 'pig') => void;
   removeLivestockAnimal: (kind: 'cow' | 'sheep' | 'pig') => boolean;
+  exportWorldState: () => SavedFarmWorldState;
+  importWorldState: (state: SavedFarmWorldState) => void;
   dispose: () => void;
 }
 
@@ -206,6 +225,31 @@ export function buildFarmWorld(
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
   terrainGeo.computeVertexNormals();
 
+  // Exact barycentric sampler matching the rendered terrain triangles so field pads never sink under coarse terrain edges
+  const TERRAIN_SEG_X = 280;
+  const TERRAIN_SEG_Z = 200;
+  const TERRAIN_MIN_X = -1800;
+  const TERRAIN_MIN_Z = -880;
+  const TERRAIN_W = 2700;
+  const TERRAIN_L = 1760;
+  const sampleTerrainMeshY = (wx: number, wz: number): number => {
+    const gx = ((wx - TERRAIN_MIN_X) / TERRAIN_W) * TERRAIN_SEG_X;
+    const gz = ((wz - TERRAIN_MIN_Z) / TERRAIN_L) * TERRAIN_SEG_Z;
+    const ix = Math.max(0, Math.min(TERRAIN_SEG_X - 1, Math.floor(gx)));
+    const iz = Math.max(0, Math.min(TERRAIN_SEG_Z - 1, Math.floor(gz)));
+    const u = Math.max(0, Math.min(1, gx - ix));
+    const v = Math.max(0, Math.min(1, gz - iz));
+    const row = TERRAIN_SEG_X + 1;
+    const yA = posAttr.getY(iz * row + ix);
+    const yB = posAttr.getY((iz + 1) * row + ix);
+    const yC = posAttr.getY((iz + 1) * row + (ix + 1));
+    const yD = posAttr.getY(iz * row + (ix + 1));
+    if (u + v <= 1) {
+      return yA + u * (yD - yA) + v * (yB - yA);
+    }
+    return yC + (1 - u) * (yB - yC) + (1 - v) * (yD - yC);
+  };
+
   const terrainMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -316,8 +360,8 @@ export function buildFarmWorld(
       roughness: 0.96,
       metalness: 0.01,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }),
   );
   const lushGrassMat = track(
@@ -327,8 +371,8 @@ export function buildFarmWorld(
       roughness: 0.9,
       metalness: 0.01,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }),
   );
   const brickMat = track(
@@ -1687,6 +1731,12 @@ export function buildFarmWorld(
     });
   });
 
+  // Shared list of all Maple Tree placements across the entire map
+  const maplePlacements: MapleTreePlacement[] = [];
+  const mapleTints = [0xffffff, 0xf2f8ea, 0xe6f2d8, 0xd8e8c8, 0xfff5e0];
+  let mapleTintIdx = 0;
+  const nextMapleTint = () => mapleTints[mapleTintIdx++ % mapleTints.length];
+
   // =========================================================================
   // 7B. SEPARATE UKRAINIAN CITY ("МІСТО"): Concrete Sidewalk Plaza, Central Park
   //     with Fountain, Highway Welcome Portal Arch & Boulevard Streetlamps!
@@ -1865,29 +1915,24 @@ export function buildFarmWorld(
       worldGroup.add(tlPole, tlBox, tlRed, tlGrn);
     }
 
-    // Lush Green Urban Boulevard Trees lining Main City Boulevard
-    const treeTrunkGeo = track(new THREE.CylinderGeometry(0.22, 0.30, 2.4, 8));
-    const treeCrownGeo = track(new THREE.DodecahedronGeometry(1.85, 1));
-    const treeLeafMat = track(new THREE.MeshStandardMaterial({ color: 0x3b7a2a, roughness: 0.88 }));
+    // Lush Green Urban Boulevard Maple Trees lining Main City Boulevard
     for (const tx of [-1440, -1385, -1315, -1255, -1180, -1120, -980, -900, -840]) {
       for (const tz of [-24.5, 1.5]) {
-        const trunk = new THREE.Mesh(treeTrunkGeo, woodMat);
-        trunk.position.set(tx, 1.2, tz);
-        const crown = new THREE.Mesh(treeCrownGeo, treeLeafMat);
-        crown.position.set(tx, 3.6, tz);
-        crown.castShadow = true;
-        worldGroup.add(trunk, crown);
+        maplePlacements.push({
+          x: tx,
+          y: groundHeightAt(tx, tz),
+          z: tz,
+          rotY: ((tx * 0.13 + tz * 0.27) % (Math.PI * 2)),
+          scale: 0.72 + ((Math.abs(tx + tz) % 7) * 0.04),
+          tintHex: nextMapleTint(),
+        });
       }
     }
 
     // =========================================================================
     // 7C. GREAT INTERCITY FOREST ("Великий Ліс між Містом і Фермою"):
-    //     180+ Tall Multi-Tiered Pines & Oaks flanking the Highway Crossing & Intercity Railway!
+    //     180+ Maple Trees flanking the Highway Crossing & Intercity Railway!
     // =========================================================================
-    const gfMatricesTrunk: THREE.Matrix4[] = [];
-    const gfMatricesPineLow: THREE.Matrix4[] = [];
-    const gfMatricesPineTop: THREE.Matrix4[] = [];
-    const gfDummy = new THREE.Object3D();
     let gfSeed = 4219;
     const gfRand = () => {
       gfSeed = (gfSeed * 1664525 + 1013904223) >>> 0;
@@ -1899,40 +1944,15 @@ export function buildFarmWorld(
       if (roadEdgeClearanceAt(fx, fz) < 11.5) continue;
       if (distToRailNetworkAt(fx, fz) < 15.5) continue;
       const gy = rawGroundHeightAt(fx, fz);
-      if (gy < WATER_LEVEL_Y + 0.6) continue;
-      const sc = 0.85 + gfRand() * 0.72;
-      const rotY = gfRand() * Math.PI * 2;
-      gfDummy.position.set(fx, gy + 2.4 * sc, fz);
-      gfDummy.rotation.set(0, rotY, 0);
-      gfDummy.scale.set(sc, sc, sc);
-      gfDummy.updateMatrix();
-      gfMatricesTrunk.push(gfDummy.matrix.clone());
-
-      gfDummy.position.set(fx, gy + 6.2 * sc, fz);
-      gfDummy.updateMatrix();
-      gfMatricesPineLow.push(gfDummy.matrix.clone());
-
-      gfDummy.position.set(fx, gy + 9.2 * sc, fz);
-      gfDummy.updateMatrix();
-      gfMatricesPineTop.push(gfDummy.matrix.clone());
-    }
-    if (gfMatricesTrunk.length > 0) {
-      const gfTrunkGeo = track(new THREE.CylinderGeometry(0.28, 0.42, 4.8, 7));
-      const gfLowGeo = track(new THREE.ConeGeometry(2.6, 5.4, 7));
-      const gfTopGeo = track(new THREE.ConeGeometry(1.8, 4.4, 7));
-      const gfPineMat = track(new THREE.MeshStandardMaterial({ color: 0x245526, roughness: 0.9 }));
-      const gfPineTopMat = track(new THREE.MeshStandardMaterial({ color: 0x2f6b2e, roughness: 0.88 }));
-      const addGfInst = (geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[]) => {
-        const im = new THREE.InstancedMesh(geo, mat, mats.length);
-        im.castShadow = !isSoftwareGl;
-        im.receiveShadow = true;
-        mats.forEach((m, idx) => im.setMatrixAt(idx, m));
-        im.instanceMatrix.needsUpdate = true;
-        worldGroup.add(im);
-      };
-      addGfInst(gfTrunkGeo, woodMat, gfMatricesTrunk);
-      addGfInst(gfLowGeo, gfPineMat, gfMatricesPineLow);
-      addGfInst(gfTopGeo, gfPineTopMat, gfMatricesPineTop);
+      if (gy < WATER_LEVEL_Y + 0.6 || gy > 1.35) continue;
+      maplePlacements.push({
+        x: fx,
+        y: gy,
+        z: fz,
+        rotY: gfRand() * Math.PI * 2,
+        scale: 0.85 + gfRand() * 0.65,
+        tintHex: nextMapleTint(),
+      });
     }
   }
 
@@ -1943,13 +1963,15 @@ export function buildFarmWorld(
   const cTmp = new THREE.Color();
 
   for (const f of MAP_FIELDS) {
-    const padGeo = track(new THREE.PlaneGeometry(f.width, f.length, 6, 6));
+    const segX = Math.max(12, Math.ceil(f.width / 5));
+    const segZ = Math.max(12, Math.ceil(f.length / 5));
+    const padGeo = track(new THREE.PlaneGeometry(f.width, f.length, segX, segZ));
     padGeo.rotateX(-Math.PI / 2);
     const pAttr = padGeo.attributes.position;
     for (let i = 0; i < pAttr.count; i++) {
       const wx = f.x + pAttr.getX(i);
       const wz = f.z + pAttr.getZ(i);
-      pAttr.setY(i, groundHeightAt(wx, wz) + 0.008);
+      pAttr.setY(i, Math.max(groundHeightAt(wx, wz), sampleTerrainMeshY(wx, wz)) + 0.024);
     }
     padGeo.computeVertexNormals();
     // All grass meadows ('grass_home', 'grass_west', 'grass_ne', 'grass_east') render as lush green hay/silage meadows!
@@ -2094,27 +2116,6 @@ export function buildFarmWorld(
   const standingCropFields = MAP_FIELDS.filter(
     (f) => f.kind === 'crop' && (f.starterOwned || standingCropFieldIds.has(f.id)),
   );
-  const wheatPositions: { x: number; z: number; seed: number; cut: boolean; isSunflower: boolean }[] = [];
-  for (const wf of standingCropFields) {
-    // Generous 2.85m inner margin + strict clamp guarantees ZERO stalks ever poke outside brown soil!
-    const margin = 2.85;
-    const minX = wf.x - wf.width * 0.5 + margin;
-    const maxX = wf.x + wf.width * 0.5 - margin;
-    const minZ = wf.z - wf.length * 0.5 + margin;
-    const maxZ = wf.z + wf.length * 0.5 - margin;
-    const step = wf.starterOwned ? 2.35 : 2.65;
-    const isSunflower = wf.cropType === 'sunflower';
-    for (let wz = minZ; wz <= maxZ; wz += step) {
-      for (let wx = minX; wx <= maxX; wx += step) {
-        const seed = (Math.round(wx) * 7 + Math.round(wz) * 13) & 15;
-        const jx = ((seed % 5) - 2) * 0.08;
-        const jz = (((seed >> 2) % 5) - 2) * 0.08;
-        const cx = Math.max(minX, Math.min(maxX, wx + jx));
-        const cz = Math.max(minZ, Math.min(maxZ, wz + jz));
-        wheatPositions.push({ x: cx, z: cz, seed, cut: false, isSunflower });
-      }
-    }
-  }
   const wheatGeo = makeCrossedCardGeo(2.15, 1.48);
   const wheatMat = track(
     new THREE.MeshStandardMaterial({
@@ -2124,24 +2125,67 @@ export function buildFarmWorld(
       roughness: 0.86,
     }),
   );
-  const wheatInst = new THREE.InstancedMesh(wheatGeo, wheatMat, Math.max(1, wheatPositions.length));
-  wheatPositions.forEach((wp, idx) => {
-    const wy = groundHeightAt(wp.x, wp.z);
-    dummy.position.set(wp.x, wy + 0.01, wp.z);
-    dummy.rotation.set(0, wp.seed * 0.42, 0);
-    const sc = (wp.isSunflower ? 1.06 : 0.92) + (wp.seed % 4) * 0.07;
-    dummy.scale.set(sc, wp.isSunflower ? sc * 1.14 : sc, sc);
-    dummy.updateMatrix();
-    wheatInst.setMatrixAt(idx, dummy.matrix);
-    cTmp
-      .setHex(wp.isSunflower ? 0xf5d742 : 0xffffff)
-      .offsetHSL(0, 0, ((wp.seed % 4) - 1.5) * 0.02);
-    wheatInst.setColorAt(idx, cTmp);
-  });
-  wheatInst.instanceMatrix.needsUpdate = true;
-  if (wheatInst.instanceColor) wheatInst.instanceColor.needsUpdate = true;
-  wheatInst.computeBoundingSphere();
-  worldGroup.add(wheatInst);
+  const wheatPositions: {
+    x: number;
+    z: number;
+    seed: number;
+    cut: boolean;
+    isSunflower: boolean;
+    inst: THREE.InstancedMesh;
+    localIdx: number;
+  }[] = [];
+  const allWheatInsts: THREE.InstancedMesh[] = [];
+  for (const wf of standingCropFields) {
+    // Generous 2.05m inner margin + strict clamp guarantees ZERO stalks ever poke outside brown soil!
+    const margin = 2.05;
+    const minX = wf.x - wf.width * 0.5 + margin;
+    const maxX = wf.x + wf.width * 0.5 - margin;
+    const minZ = wf.z - wf.length * 0.5 + margin;
+    const maxZ = wf.z + wf.length * 0.5 - margin;
+    const step = 1.45;
+    const isSunflower = wf.cropType === 'sunflower';
+    const fieldCoords: { x: number; z: number; seed: number }[] = [];
+    for (let wz = minZ; wz <= maxZ; wz += step) {
+      for (let wx = minX; wx <= maxX; wx += step) {
+        const seed = (Math.round(wx) * 7 + Math.round(wz) * 13) & 15;
+        const jx = ((seed % 5) - 2) * 0.08;
+        const jz = (((seed >> 2) % 5) - 2) * 0.08;
+        const cx = Math.max(minX, Math.min(maxX, wx + jx));
+        const cz = Math.max(minZ, Math.min(maxZ, wz + jz));
+        fieldCoords.push({ x: cx, z: cz, seed });
+      }
+    }
+    if (fieldCoords.length === 0) continue;
+    const fieldInst = new THREE.InstancedMesh(wheatGeo, wheatMat, fieldCoords.length);
+    fieldCoords.forEach((fc, localIdx) => {
+      const wy = Math.max(groundHeightAt(fc.x, fc.z), sampleTerrainMeshY(fc.x, fc.z));
+      dummy.position.set(fc.x, wy + 0.018, fc.z);
+      dummy.rotation.set(0, fc.seed * 0.42, 0);
+      const sc = (isSunflower ? 1.18 : 1.12) + (fc.seed % 4) * 0.06;
+      dummy.scale.set(sc, isSunflower ? sc * 1.14 : sc, sc);
+      dummy.updateMatrix();
+      fieldInst.setMatrixAt(localIdx, dummy.matrix);
+      cTmp
+        .setHex(isSunflower ? 0xf5d742 : 0xffffff)
+        .offsetHSL(0, 0, ((fc.seed % 4) - 1.5) * 0.02);
+      fieldInst.setColorAt(localIdx, cTmp);
+      wheatPositions.push({
+        x: fc.x,
+        z: fc.z,
+        seed: fc.seed,
+        cut: false,
+        isSunflower,
+        inst: fieldInst,
+        localIdx,
+      });
+    });
+    fieldInst.instanceMatrix.needsUpdate = true;
+    if (fieldInst.instanceColor) fieldInst.instanceColor.needsUpdate = true;
+    fieldInst.computeBoundingSphere();
+    worldGroup.add(fieldInst);
+    allWheatInsts.push(fieldInst);
+  }
+  applyRealisticWheatToInstancedMeshes(allWheatInsts);
 
   // Dense tall green grass tufts across ALL 4 grass meadows ("grass_home", "grass_west", "grass_ne", "grass_east")!
   const hayGeo = track(new THREE.CylinderGeometry(0.68, 0.68, 1.15, 14));
@@ -2192,6 +2236,18 @@ export function buildFarmWorld(
   silageInst.computeBoundingSphere();
   worldGroup.add(silageInst);
 
+  // Full save/load recording of player & NPC world edits (disabled during initial pre-seed & import replay)
+  let recordingEnabled = false;
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+  const WORK_TYPE_CODES: Record<FieldWorkType, number> = { plow: 0, cultivate: 1, seed: 2, harvest: 3 };
+  const WORK_TYPES_BY_CODE: FieldWorkType[] = ['plow', 'cultivate', 'seed', 'harvest'];
+  const recordedFieldWork: [number, number, number, number, number][] = [];
+  const recordedGrassCuts: [number, number, number][] = [];
+  const recordedSwaths: [number, number, number][] = [];
+  const recordedConsumedSwaths: [number, number, number][] = [];
+  const recordedBales: [number, number, number, number][] = [];
+  const recordedCollectedBales: [number, number, number, number][] = [];
+
   const cutGrassNear = (x: number, z: number, radius: number): boolean => {
     let cutAny = false;
     const rSq = radius * radius;
@@ -2209,7 +2265,12 @@ export function buildFarmWorld(
         cutAny = true;
       }
     }
-    if (cutAny) silageInst.instanceMatrix.needsUpdate = true;
+    if (cutAny) {
+      silageInst.instanceMatrix.needsUpdate = true;
+      if (recordingEnabled && recordedGrassCuts.length < 1500) {
+        recordedGrassCuts.push([round1(x), round1(z), round1(radius)]);
+      }
+    }
     return cutAny;
   };
 
@@ -2520,6 +2581,9 @@ export function buildFarmWorld(
     mesh.castShadow = true;
     spawnedBalesGroup.add(mesh);
     worldBales.push({ mesh, x, z, kind, collected: false });
+    if (recordingEnabled && recordedBales.length < 1500) {
+      recordedBales.push([round1(x), round1(z), round1(yaw), kind === 'silage_round' ? 1 : 0]);
+    }
   };
 
   const pickupWorldBaleNear = (
@@ -2543,6 +2607,9 @@ export function buildFarmWorld(
     worldBales[bestIdx].collected = true;
     worldBales[bestIdx].mesh.visible = false;
     spawnedBalesGroup.remove(worldBales[bestIdx].mesh);
+    if (recordingEnabled && recordedCollectedBales.length < 1500) {
+      recordedCollectedBales.push([round1(x), round1(z), round1(radius), kind === 'silage_round' ? 1 : 0]);
+    }
     return true;
   };
 
@@ -2583,6 +2650,9 @@ export function buildFarmWorld(
     mesh.receiveShadow = true;
     strawSwathGroup.add(mesh);
     strawSwaths.push({ mesh, x, z, yaw, consumed: false });
+    if (recordingEnabled && recordedSwaths.length < 1500) {
+      recordedSwaths.push([round1(x), round1(z), round1(yaw)]);
+    }
   };
 
   const consumeStrawSwathNear = (x: number, z: number, radius: number): boolean => {
@@ -2601,6 +2671,9 @@ export function buildFarmWorld(
     strawSwaths[bestIdx].consumed = true;
     strawSwaths[bestIdx].mesh.visible = false;
     strawSwathGroup.remove(strawSwaths[bestIdx].mesh);
+    if (recordingEnabled && recordedConsumedSwaths.length < 1500) {
+      recordedConsumedSwaths.push([round1(x), round1(z), round1(radius)]);
+    }
     return true;
   };
 
@@ -2822,7 +2895,8 @@ export function buildFarmWorld(
 
   const isClearForTree = (tx: number, tz: number) => {
     if (roadEdgeClearanceAt(tx, tz) < 11.5) return false;
-    if (rawGroundHeightAt(tx, tz) < WATER_LEVEL_Y + 0.75) return false;
+    const gy = rawGroundHeightAt(tx, tz);
+    if (gy < WATER_LEVEL_Y + 0.75 || gy > 1.35) return false;
     if (Math.hypot(tx - 16 * S, tz - 58 * S) < 44) return false; // home concrete yard
     if (Math.hypot(tx - SHOP_DEALERSHIP_POS.x, tz - SHOP_DEALERSHIP_POS.z) < 36) return false;
     if (Math.hypot(tx - ZOO_SHOP_POS.x, tz - ZOO_SHOP_POS.z) < 26) return false;
@@ -2882,82 +2956,42 @@ export function buildFarmWorld(
       }
     }
   }
-  // Outer mountain rim pines outside 720m radius
-  for (let i = 0; i < 140; i++) {
-    const angle = (i / 140) * Math.PI * 2;
-    const rad = 754 + tRand() * 58;
-    // Scenic silhouettes outside the playable map have no physical colliders.
-    pineCoords.push([Math.cos(angle) * rad, Math.sin(angle) * rad]);
-  }
 
-  const trunkInst = new THREE.InstancedMesh(
-    trunkGeo,
-    trunkMat,
-    broadCoords.length + pineCoords.length,
-  );
-  const crownInst = new THREE.InstancedMesh(broadGeo, broadMat, broadCoords.length);
-  const pineInst = new THREE.InstancedMesh(pineGeo, pineMat, pineCoords.length * 2);
-  let tIdx = 0;
-
-  broadCoords.forEach(([tx, tz], i) => {
+  broadCoords.forEach(([tx, tz]) => {
     const ty = groundHeightAt(tx, tz);
-    const sc = 0.85 + tRand() * 0.45;
-    dummy.position.set(tx, ty + 1.4 * sc, tz);
-    dummy.rotation.set(0, tRand() * Math.PI, 0);
-    dummy.scale.set(sc, sc, sc);
-    dummy.updateMatrix();
-    trunkInst.setMatrixAt(tIdx++, dummy.matrix);
-
-    dummy.position.set(tx, ty + 3.4 * sc, tz);
-    dummy.scale.set(sc * 1.15, sc * 0.9, sc * 1.15);
-    dummy.updateMatrix();
-    crownInst.setMatrixAt(i, dummy.matrix);
-    cTmp.setHex(0x3f702d).offsetHSL((tRand() - 0.5) * 0.05, 0, (tRand() - 0.5) * 0.12);
-    crownInst.setColorAt(i, cTmp);
+    const sc = 0.72 + tRand() * 0.48;
+    maplePlacements.push({
+      x: tx,
+      y: ty,
+      z: tz,
+      rotY: tRand() * Math.PI * 2,
+      scale: sc,
+      tintHex: nextMapleTint(),
+    });
 
     if (Math.abs(tx) < 710 && Math.abs(tz) < 710 && roadEdgeClearanceAt(tx, tz) > 18) {
       colliders.push({ minX: tx - 0.4, maxX: tx + 0.4, minZ: tz - 0.4, maxZ: tz + 0.4 });
     }
   });
 
-  pineCoords.forEach(([tx, tz], i) => {
+  pineCoords.forEach(([tx, tz]) => {
     const ty = groundHeightAt(tx, tz);
-    const sc = 0.95 + tRand() * 0.65;
-    const rotY = tRand() * Math.PI;
-    dummy.position.set(tx, ty + 1.45 * sc, tz);
-    dummy.rotation.set(0, rotY, 0);
-    dummy.scale.set(sc * 0.9, sc * 1.25, sc * 0.9);
-    dummy.updateMatrix();
-    trunkInst.setMatrixAt(tIdx++, dummy.matrix);
-
-    dummy.position.set(tx, ty + 3.5 * sc, tz);
-    dummy.scale.set(sc * 1.1, sc, sc * 1.1);
-    dummy.updateMatrix();
-    pineInst.setMatrixAt(i * 2, dummy.matrix);
-
-    dummy.position.set(tx, ty + 5.3 * sc, tz);
-    dummy.scale.set(sc * 0.8, sc * 0.92, sc * 0.8);
-    dummy.updateMatrix();
-    pineInst.setMatrixAt(i * 2 + 1, dummy.matrix);
-
-    cTmp.setHex(0x264c2b).offsetHSL((tRand() - 0.5) * 0.04, 0, (tRand() - 0.5) * 0.08);
-    pineInst.setColorAt(i * 2, cTmp);
-    pineInst.setColorAt(i * 2 + 1, cTmp);
+    const sc = 0.82 + tRand() * 0.56;
+    maplePlacements.push({
+      x: tx,
+      y: ty,
+      z: tz,
+      rotY: tRand() * Math.PI * 2,
+      scale: sc,
+      tintHex: nextMapleTint(),
+    });
 
     if (Math.abs(tx) < 710 && Math.abs(tz) < 710 && roadEdgeClearanceAt(tx, tz) > 18) {
       colliders.push({ minX: tx - 0.4, maxX: tx + 0.4, minZ: tz - 0.4, maxZ: tz + 0.4 });
     }
   });
 
-  trunkInst.instanceMatrix.needsUpdate = true;
-  crownInst.instanceMatrix.needsUpdate = true;
-  pineInst.instanceMatrix.needsUpdate = true;
-  if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-  if (pineInst.instanceColor) pineInst.instanceColor.needsUpdate = true;
-  trunkInst.computeBoundingSphere();
-  crownInst.computeBoundingSphere();
-  pineInst.computeBoundingSphere();
-  worldGroup.add(trunkInst, crownInst, pineInst);
+  attachMapleTreesInstanced(worldGroup, maplePlacements, isSoftwareGl, disposables);
 
   // =========================================================================
   // 11. MISSION BEACON & FARM ZONE GROUND RINGS
@@ -3204,9 +3238,13 @@ export function buildFarmWorld(
     tillagePatchTransform.rotation.set(0, yaw, 0);
     tillagePatchTransform.scale.set(patchW, 1, patchL);
     const baseLayer =
-      workType === 'plow' ? 0.025 : workType === 'cultivate' ? 0.030 : workType === 'seed' ? 0.035 : 0.042;
+      workType === 'plow' ? 0.038 : workType === 'cultivate' ? 0.044 : workType === 'seed' ? 0.050 : 0.056;
     const microTier = (tillagePatchCount % 40) * 0.0005;
-    tillagePatchTransform.position.set(clampedX, groundHeightAt(clampedX, clampedZ) + baseLayer + microTier, clampedZ);
+    tillagePatchTransform.position.set(
+      clampedX,
+      Math.max(groundHeightAt(clampedX, clampedZ), sampleTerrainMeshY(clampedX, clampedZ)) + baseLayer + microTier,
+      clampedZ,
+    );
     tillagePatchTransform.updateMatrix();
     tilledSoilPatches.setMatrixAt(tillagePatchCount, tillagePatchTransform.matrix);
     if (workType === 'plow') {
@@ -3218,7 +3256,7 @@ export function buildFarmWorld(
     } else {
       tillageColor.setHex(0xc4a454); // Natural warm golden-tan mowed wheat stubble!
       // Visually cut down golden wheat ear clusters right underneath the combine's 6.2m header!
-      let cutAny = false;
+      const dirtyInsts = new Set<THREE.InstancedMesh>();
       const cutR = Math.max(3.6, width * 0.62);
       const cutRSq = cutR * cutR;
       for (let i = 0; i < wheatPositions.length; i++) {
@@ -3231,12 +3269,12 @@ export function buildFarmWorld(
           dummy.position.set(wp.x, -50, wp.z);
           dummy.scale.set(0.001, 0.001, 0.001);
           dummy.updateMatrix();
-          wheatInst.setMatrixAt(i, dummy.matrix);
-          cutAny = true;
+          wp.inst.setMatrixAt(wp.localIdx, dummy.matrix);
+          dirtyInsts.add(wp.inst);
         }
       }
-      if (cutAny) {
-        wheatInst.instanceMatrix.needsUpdate = true;
+      for (const im of dirtyInsts) {
+        im.instanceMatrix.needsUpdate = true;
       }
     }
     tilledSoilPatches.setColorAt(tillagePatchCount, tillageColor);
@@ -3244,6 +3282,9 @@ export function buildFarmWorld(
     tilledSoilPatches.count = tillagePatchCount;
     tilledSoilPatches.instanceMatrix.needsUpdate = true;
     if (tilledSoilPatches.instanceColor) tilledSoilPatches.instanceColor.needsUpdate = true;
+    if (recordingEnabled && recordedFieldWork.length < 4500) {
+      recordedFieldWork.push([round1(x), round1(z), round1(yaw), round1(width), WORK_TYPE_CODES[workType]]);
+    }
     return { stamped: true, fieldLabel: field.label };
   };
 
@@ -3335,6 +3376,76 @@ export function buildFarmWorld(
     }
   }
 
+  // Enable recording AFTER initial pre-seeded NPC fields so only player/live world edits are persisted
+  recordingEnabled = true;
+
+  const exportWorldState = (): SavedFarmWorldState => ({
+    fieldWork: recordedFieldWork.slice(),
+    grassCuts: recordedGrassCuts.slice(),
+    swaths: recordedSwaths.slice(),
+    consumedSwaths: recordedConsumedSwaths.slice(),
+    bales: recordedBales.slice(),
+    collectedBales: recordedCollectedBales.slice(),
+  });
+
+  const importWorldState = (state: SavedFarmWorldState) => {
+    const prev = recordingEnabled;
+    recordingEnabled = false;
+    try {
+      if (Array.isArray(state.fieldWork)) {
+        for (const entry of state.fieldWork) {
+          if (!Array.isArray(entry) || entry.length < 5) continue;
+          const [x, z, yaw, width, code] = entry;
+          const workType = WORK_TYPES_BY_CODE[code] ?? 'plow';
+          stampFieldWork(x, z, yaw, width, workType);
+          if (recordedFieldWork.length < 4500) recordedFieldWork.push([x, z, yaw, width, code]);
+        }
+      }
+      if (Array.isArray(state.grassCuts)) {
+        for (const entry of state.grassCuts) {
+          if (!Array.isArray(entry) || entry.length < 3) continue;
+          const [x, z, r] = entry;
+          cutGrassNear(x, z, r);
+          if (recordedGrassCuts.length < 1500) recordedGrassCuts.push([x, z, r]);
+        }
+      }
+      if (Array.isArray(state.swaths)) {
+        for (const entry of state.swaths) {
+          if (!Array.isArray(entry) || entry.length < 3) continue;
+          const [x, z, yaw] = entry;
+          spawnStrawSwath(x, z, yaw);
+          if (recordedSwaths.length < 1500) recordedSwaths.push([x, z, yaw]);
+        }
+      }
+      if (Array.isArray(state.consumedSwaths)) {
+        for (const entry of state.consumedSwaths) {
+          if (!Array.isArray(entry) || entry.length < 3) continue;
+          const [x, z, r] = entry;
+          consumeStrawSwathNear(x, z, r);
+          if (recordedConsumedSwaths.length < 1500) recordedConsumedSwaths.push([x, z, r]);
+        }
+      }
+      if (Array.isArray(state.bales)) {
+        for (const entry of state.bales) {
+          if (!Array.isArray(entry) || entry.length < 4) continue;
+          const [x, z, yaw, kindCode] = entry;
+          spawnWorldBale(x, z, yaw, kindCode === 1 ? 'silage_round' : 'wheat_square');
+          if (recordedBales.length < 1500) recordedBales.push([x, z, yaw, kindCode]);
+        }
+      }
+      if (Array.isArray(state.collectedBales)) {
+        for (const entry of state.collectedBales) {
+          if (!Array.isArray(entry) || entry.length < 4) continue;
+          const [x, z, r, kindCode] = entry;
+          pickupWorldBaleNear(x, z, r, kindCode === 1 ? 'silage_round' : 'wheat_square');
+          if (recordedCollectedBales.length < 1500) recordedCollectedBales.push([x, z, r, kindCode]);
+        }
+      }
+    } finally {
+      recordingEnabled = prev;
+    }
+  };
+
   // Universal road-safety collider sanitizer: guarantees ZERO invisible barriers on ANY road or highway!
   const safeColliders = colliders.filter((box) => {
     const cx = (box.minX + box.maxX) * 0.5;
@@ -3373,6 +3484,8 @@ export function buildFarmWorld(
     countFieldSwaths,
     addLivestockAnimal: (kind) => livestock.addAnimal(kind),
     removeLivestockAnimal: (kind) => livestock.removeAnimal(kind),
+    exportWorldState,
+    importWorldState,
     dispose: () => {
       livestock.dispose();
       for (const d of disposables) d.dispose();

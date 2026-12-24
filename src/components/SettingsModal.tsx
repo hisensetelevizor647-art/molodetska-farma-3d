@@ -2,6 +2,7 @@ import { CROP_CATALOG, ELEVATORS } from '../game/config';
 import { LANGUAGE_OPTIONS, TRANSLATIONS, type LanguageId } from '../game/i18n';
 import type { CameraMode, CargoType, StorageCropKey } from '../game/types';
 import { PAINT_PRESETS, type PaintPresetId } from '../niva/config';
+import { IconGlobe, IconRefresh, IconSave, IconStar, IconTractor } from './GameIcons';
 
 export function formatGameClock(hours: number): string {
   const norm = ((hours % 24) + 24) % 24;
@@ -79,6 +80,7 @@ interface SettingsModalProps {
   onOpenElevators?: () => void;
   onSaveGame?: () => void;
   onResetSave?: () => void;
+  onResetVehicles?: () => void;
 }
 
 function getBestElevatorForCrop(
@@ -126,6 +128,7 @@ export function SettingsModal({
   onOpenElevators,
   onSaveGame,
   onResetSave,
+  onResetVehicles,
 }: SettingsModalProps) {
   if (!open) return null;
 
@@ -199,7 +202,7 @@ export function SettingsModal({
         <div className="mb-3 rounded-xl border border-amber-400/25 bg-amber-950/20 p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-              🌐 {t.languageLabel}
+              <IconGlobe className="mr-1 h-3.5 w-3.5" /> {t.languageLabel}
             </span>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -226,7 +229,7 @@ export function SettingsModal({
         </div>
 
         {/* 1B. SAVE & NEW GAME CONTROLS — RIGHT AT THE TOP WHEN YOU OPEN SETTINGS! */}
-        {!inTitleScreen && (onSaveGame || onResetSave) && (
+        {!inTitleScreen && (onSaveGame || onResetSave || onResetVehicles) && (
           <div className="mb-4 rounded-xl border border-emerald-400/35 bg-emerald-950/25 p-3">
             <div className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
               {t.saveSectionTitle}
@@ -238,7 +241,7 @@ export function SettingsModal({
                   onClick={onSaveGame}
                   className="cursor-pointer rounded-xl border border-emerald-400/70 bg-emerald-500 px-4 py-2.5 text-xs font-extrabold text-stone-950 shadow transition hover:bg-emerald-400"
                 >
-                  {t.saveGameBtn}
+                  <IconSave className="mr-1.5 h-3.5 w-3.5" /> {t.saveGameBtn}
                 </button>
               )}
               {onResetSave && (
@@ -247,10 +250,22 @@ export function SettingsModal({
                   onClick={onResetSave}
                   className="cursor-pointer rounded-xl border border-rose-400/50 bg-rose-500/20 px-4 py-2.5 text-xs font-extrabold text-rose-200 transition hover:bg-rose-500/35"
                 >
-                  {t.resetSaveBtn}
+                  <IconRefresh className="mr-1.5 h-3.5 w-3.5" /> {t.resetSaveBtn}
                 </button>
               )}
             </div>
+            {onResetVehicles && (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetVehicles();
+                  onClose();
+                }}
+                className="mt-2 w-full cursor-pointer rounded-xl border border-amber-400/50 bg-amber-500/20 px-4 py-2.5 text-xs font-extrabold text-amber-200 transition hover:bg-amber-500/35"
+              >
+                <IconTractor className="mr-1.5 h-4 w-4" /> {t.resetDefaultVehiclesBtn}
+              </button>
+            )}
           </div>
         )}
 
@@ -335,7 +350,7 @@ export function SettingsModal({
                         isBest ? 'text-emerald-300' : 'text-amber-300'
                       }`}
                     >
-                      {net.toLocaleString('uk-UA')} ₴{isBest ? ' ★' : ''}
+                      {net.toLocaleString('uk-UA')} ₴{isBest ? <IconStar className="ml-1 h-3 w-3 text-emerald-300" /> : null}
                     </div>
                     <div className="text-[9px] text-white/55">{t.bestPriceNet}</div>
                   </div>

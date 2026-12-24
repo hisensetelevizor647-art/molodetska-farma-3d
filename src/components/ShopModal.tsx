@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { KAMAZ_DEFAULT_COLORS, SHOP_CATALOG, ZIL_DEFAULT_COLORS } from '../game/config';
 import { localizeEntityName, TRANSLATIONS, type LanguageId } from '../game/i18n';
+import { IconClose, IconFire } from './GameIcons';
 import type { HijackedAssetSummary, HudSnapshot, ShopCatalogItem } from '../game/types';
 import { buildKamaz } from '../kamaz/buildKamaz';
 import { buildNivaVehicle } from '../niva/buildNivaVehicle';
@@ -50,8 +51,6 @@ function getEffectiveSwatchHex(item: ShopCatalogItem, paintId: PaintPresetId): s
   if (item.kind === 'mtz82' && paintId === 'cobalt') return '#0095da';
   if (item.kind === 'uaz452' && paintId === 'taiga') return '#455f47';
   if (item.kind === 'bogdan_a092' && paintId === 'ochre') return '#f4be16';
-  if (item.kind === 'bogdan_a091' && paintId === 'ochre') return '#ffd014';
-  if (item.kind === 'etalon_a079' && paintId === 'ochre') return '#f0bc1c';
   if (item.kind === 'laz_695' && paintId === 'alpine') return '#eef0f2';
   if (item.kind === 'paz_3205' && paintId === 'alpine') return '#f3f5f7';
   if (item.kind === 'vaz_2103' && paintId === 'cobalt') return '#254C78';
@@ -61,6 +60,7 @@ function getEffectiveSwatchHex(item: ShopCatalogItem, paintId: PaintPresetId): s
   if (item.kind === 'gaz_66_open' && paintId === 'cobalt') return '#2563a8';
   if (item.kind === 'gaz_52' && paintId === 'cobalt') return '#2d82c4';
   if (item.kind === 'ural_tractor' && paintId === 'taiga') return '#4a5d3f';
+  if (item.kind === 'ural_tipper' && paintId === 'taiga') return '#4a5d3f';
   if (item.kind === 'zil131_tractor' && paintId === 'taiga') return '#45593c';
   if (item.kind === 'zil131_tanker' && paintId === 'ochre') return '#ea580c';
   if (item.kind === 'maz_500' && paintId === 'cobalt') return '#3674a8';
@@ -242,12 +242,14 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
         variant: selectedItem.kind === 'zil130_tanker' ? 'tanker' : 'tipper',
       });
       turntable.add(rig.root);
+      extraDispose = rig.dispose ?? null;
       camRadius = 7.6;
       camY = 2.9;
       lookY = 1.2;
     } else if (selectedItem.kind === 'kamaz') {
       const rig = buildKamaz(mats, { cabHex: hex, includeHeadlightSpots: false });
       turntable.add(rig.root);
+      extraDispose = rig.dispose;
       camRadius = 8.4;
       camY = 3.2;
       lookY = 1.25;
@@ -275,12 +277,15 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
         'forestry_harvester',
         'forestry_forwarder',
         'bogdan_a092',
-        'bogdan_a091',
-        'etalon_a079',
-        'laz_695',
+          'laz_695',
         'paz_3205',
-        'zaz_tavria',
+        'vaz_2101',
         'vaz_2103',
+        'vaz_2104',
+        'vaz_2105',
+        'vaz_2106',
+        'vaz_2107',
+        'vis_2345',
         'luaz_969',
         'kraz_255',
         'gaz_66',
@@ -288,6 +293,7 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
         'gaz_66_open',
         'gaz_52',
         'ural_tractor',
+        'ural_tipper',
         'zil131_tractor',
         'zil131_tanker',
         'kamaz_tractor',
@@ -296,7 +302,7 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
         'maz_504',
       ].includes(selectedItem.kind)
     ) {
-      const rig = buildAdditionalVehicle(selectedItem.kind as Parameters<typeof buildAdditionalVehicle>[0], hex);
+      const rig = buildAdditionalVehicle(selectedItem.kind as Parameters<typeof buildAdditionalVehicle>[0], hex, { includeHeadlightSpots: false });
       turntable.add(rig.root);
       extraDispose = rig.dispose;
       const isComb =
@@ -307,14 +313,13 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
         selectedItem.kind === 'forestry_forwarder';
       const isBus =
         selectedItem.kind === 'bogdan_a092' ||
-        selectedItem.kind === 'bogdan_a091' ||
-        selectedItem.kind === 'etalon_a079' ||
-        selectedItem.kind === 'laz_695' ||
+          selectedItem.kind === 'laz_695' ||
         selectedItem.kind === 'paz_3205';
       const isHeavyTruck =
         selectedItem.kind === 'man' ||
         selectedItem.kind === 'kraz_255' ||
         selectedItem.kind === 'ural_tractor' ||
+        selectedItem.kind === 'ural_tipper' ||
         selectedItem.kind === 'zil131_tractor' ||
         selectedItem.kind === 'zil131_tanker' ||
         selectedItem.kind === 'kamaz_tractor' ||
@@ -323,8 +328,13 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
         selectedItem.kind === 'maz_504';
       const isCompact =
         selectedItem.kind === 'uaz452' ||
-        selectedItem.kind === 'zaz_tavria' ||
+        selectedItem.kind === 'vaz_2101' ||
         selectedItem.kind === 'vaz_2103' ||
+        selectedItem.kind === 'vaz_2104' ||
+        selectedItem.kind === 'vaz_2105' ||
+        selectedItem.kind === 'vaz_2106' ||
+        selectedItem.kind === 'vaz_2107' ||
+        selectedItem.kind === 'vis_2345' ||
         selectedItem.kind === 'luaz_969';
       camRadius = isComb
         ? 9.8
@@ -434,7 +444,7 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
       rig.setCargo('livestock_cows');
       rig.root.position.set(0, 0, 3.2);
       turntable.add(rig.root);
-      extraDispose = rig.dispose;
+      extraDispose = rig.dispose ?? null;
       camRadius = 7.6;
       camY = 3.0;
       lookY = 1.35;
@@ -500,11 +510,6 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
       pedMat.dispose();
       ringGeo.dispose();
       ringMat.dispose();
-      scene.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) {
-          (o as THREE.Mesh).geometry?.dispose();
-        }
-      });
       mats.dispose();
       textures.dispose();
       envRT.dispose();
@@ -564,7 +569,7 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
               }}
               className="shrink-0 whitespace-nowrap cursor-pointer rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-stone-200 transition hover:bg-white/20"
             >
-              ✕ Закрити [Esc]
+              <IconClose className="mr-1 h-3.5 w-3.5" /> Закрити [Esc]
             </button>
           </div>
         </div>
@@ -783,7 +788,7 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
               <div className="relative h-56 w-full overflow-hidden rounded-lg border border-white/10 bg-[#14171d] sm:h-64">
                 <div ref={stageRef} data-testid="shop-3d-preview" className="h-full w-full" />
                 <div className="pointer-events-none absolute left-2.5 top-2.5 rounded bg-black/70 px-2 py-1 text-[11px] font-bold text-cyan-300">
-                  {isHijackedTab && activeHijacked ? '🔥 Угнана техніка · 3D-огляд' : '3D-огляд · Обертається'}
+                  {isHijackedTab && activeHijacked ? <><IconFire className="mr-1 h-3.5 w-3.5 text-orange-400" /> Угнана техніка · 3D-огляд</> : '3D-огляд · Обертається'}
                 </div>
                 <div className="pointer-events-none absolute bottom-2.5 right-2.5 rounded bg-black/70 px-2 py-1 font-mono-num text-[11px] text-stone-200">
                   {selectedItem.cargoNote}

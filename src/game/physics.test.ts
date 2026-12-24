@@ -690,12 +690,9 @@ test('1.5x expanded City, Bread Factory, new Ukrainian trucks/buses/semi-tractor
 
   // 2. Verify all new Ukrainian buses, cars, semi-tractors & tankers exist in SHOP_CATALOG & DRIVE_SPECS
   const newKinds = [
-    'bogdan_a091',
     'bogdan_a092',
-    'etalon_a079',
     'laz_695',
     'paz_3205',
-    'zaz_tavria',
     'vaz_2103',
     'luaz_969',
     'kraz_255',
@@ -733,9 +730,8 @@ test('1.5x expanded City, Bread Factory, new Ukrainian trucks/buses/semi-tractor
 
   // 4. Verify entity localization translates all new Ukrainian vehicles cleanly to SK & EN
   const sampleNames = [
-    'Автобус Богдан А091 (Місто)',
     'Автобус Богдан А092 (Місто)',
-    'ЗАЗ-1102 «Таврія» (Місто)',
+    'ВАЗ-2104 (Місто)',
     'Урал-44202 Тягач (Хлібозавод)',
     'ЗІЛ-131 Бензовоз (Місто)',
     'КамАЗ-5410 Тягач (Хлібозавод)',
