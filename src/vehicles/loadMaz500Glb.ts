@@ -529,3 +529,8 @@ export function buildMaz500FromGlb(
 
   return rig;
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadMaz500Glb(): Promise<unknown> {
+  return loadMaz500Template().catch(() => {});
+}

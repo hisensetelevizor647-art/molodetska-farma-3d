@@ -759,3 +759,8 @@ export function buildMtz1221FromGlb(
 
   return rig;
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadMtz1221Glb(): Promise<unknown> {
+  return loadMtz1221Template().catch(() => {});
+}

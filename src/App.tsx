@@ -267,8 +267,10 @@ export default function App() {
         onContextRestored: () => setContextLost(false),
       });
       managerRef.current = manager;
+      document.getElementById('boot-splash')?.remove();
     } catch (err) {
       setInitError(err instanceof Error ? err.message : 'Не вдалося ініціалізувати 3D-рендер WebGL.');
+      document.getElementById('boot-splash')?.remove();
     }
 
     return () => {

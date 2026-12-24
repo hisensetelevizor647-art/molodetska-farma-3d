@@ -419,3 +419,8 @@ export function buildK700FromGlb(
 
   return rig;
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadK700Glb(): Promise<unknown> {
+  return loadK700Template().catch(() => {});
+}

@@ -649,3 +649,8 @@ export function buildBogdanBusFromGlb(
 
   return rig;
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadBogdanBusGlb(): Promise<unknown> {
+  return loadBogdanTemplate().catch(() => {});
+}

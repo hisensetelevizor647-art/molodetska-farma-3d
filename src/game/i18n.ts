@@ -153,6 +153,7 @@ export interface UiTranslations {
   trainLoadPrompt: string;
   trainSellPrompt: string;
   trainBoardPrompt: string;
+  stationAction: string;
   waterPrompt: string;
   dairyPrompt: string;
   manurePrompt: string;
@@ -367,6 +368,7 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     trainLoadPrompt: 'Naložiť 3 vagóny obilím',
     trainSellPrompt: 'Vyložiť a predať vlak obilia',
     trainBoardPrompt: 'Nastúpiť do kabíny nákladného vlaku (ТЕП70)',
+    stationAction: 'Stanica',
     waterPrompt: 'Vodojem · Naplniť cisternu vodou',
     dairyPrompt: 'Mliekareň · Odovzdať biele mlieko',
     manurePrompt: 'Kompostáreň · Odovzdať hnoj',
@@ -587,6 +589,7 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     trainLoadPrompt: 'Завантажити 3 вагони зерном',
     trainSellPrompt: 'Вивантажити та продати ешелон зерна',
     trainBoardPrompt: 'Сісти в кабіну вантажного поїзда (ТЕП70)',
+    stationAction: 'Станція',
     waterPrompt: 'Водонапірна башта · Набрати воду в бочку',
     dairyPrompt: 'Молокозавод · Здати біле молоко',
     manurePrompt: 'Переробка гною · Здати перегній',
@@ -807,6 +810,7 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     trainLoadPrompt: 'Load 3 Grain Hoppers',
     trainSellPrompt: 'Unload & Sell Grain Train',
     trainBoardPrompt: 'Board Freight Train Cab (TEP70)',
+    stationAction: 'Station',
     waterPrompt: 'Water Tower · Fill Water Tanker',
     dairyPrompt: 'Dairy Plant · Sell Fresh Milk',
     manurePrompt: 'Manure Depot · Sell Slurry/Manure',

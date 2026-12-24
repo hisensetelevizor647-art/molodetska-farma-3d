@@ -33,6 +33,12 @@
     </noscript>
   </head>
   <body class="bg-neutral-950 text-neutral-100 antialiased selection:bg-emerald-700 selection:text-white" data-state="title">
+    <div id="boot-splash" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0c0a09;color:#fbbf24;font-family:system-ui,sans-serif">
+      <div style="width:46px;height:46px;border:5px solid #44403c;border-top-color:#fbbf24;border-radius:50%;animation:bootsplash-spin .9s linear infinite"></div>
+      <div style="font-weight:800;font-size:15px;letter-spacing:.12em">МОЛОДЕЦЬКА ФЕРМА · 3D</div>
+      <div style="font-size:12px;color:#a8a29e">Завантаження...</div>
+      <style>@keyframes bootsplash-spin{to{transform:rotate(360deg)}}</style>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

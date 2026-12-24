@@ -588,3 +588,8 @@ export function buildUaz452FromGlb(
     },
   };
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadUaz452Glb(): Promise<unknown> {
+  return loadUaz452Template().catch(() => {});
+}

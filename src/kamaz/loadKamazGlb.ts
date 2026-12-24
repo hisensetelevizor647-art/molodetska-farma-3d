@@ -1049,3 +1049,8 @@ export function buildKamazTractorFromGlb(
     },
   };
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadKamazGlb(): Promise<unknown> {
+  return loadKamazTemplate().catch(() => {});
+}

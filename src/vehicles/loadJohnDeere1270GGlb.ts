@@ -511,3 +511,8 @@ export function buildJohnDeere1270GFromGlb(
 
   return rig;
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadJohnDeere1270GGlb(): Promise<unknown> {
+  return loadJD1270GTemplate().catch(() => {});
+}

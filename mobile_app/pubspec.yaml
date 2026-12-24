@@ -34,5 +34,5 @@ flutter:
     - assets/icon/
     - assets/www/
     - assets/www/assets/
-    - assets/www/models/
     - assets/www/draco/
+    - assets/www/models/

@@ -750,3 +750,8 @@ export function buildManTgxFromGlb(
     },
   };
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadManTgxGlb(): Promise<unknown> {
+  return loadManTemplate().catch(() => {});
+}

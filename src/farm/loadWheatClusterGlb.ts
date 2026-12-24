@@ -75,3 +75,8 @@ export function applyRealisticWheatToInstancedMeshes(meshes: THREE.InstancedMesh
       console.warn('[RealisticWheat] Failed to load Realistic_Wheat_Cluster.glb:', err);
     });
 }
+
+/** Pre-warm the GLB template cache so crops spawn complete instead of half-built. */
+export function preloadWheatClusterGlb(): Promise<unknown> {
+  return loadWheatClusterTemplate().catch(() => {});
+}

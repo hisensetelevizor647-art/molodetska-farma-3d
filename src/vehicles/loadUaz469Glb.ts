@@ -631,3 +631,8 @@ export function buildUaz469FromGlb(
     },
   };
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadUaz469Glb(): Promise<unknown> {
+  return loadUaz469Template().catch(() => {});
+}

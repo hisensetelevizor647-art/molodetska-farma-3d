@@ -930,3 +930,8 @@ export function buildUral44202FromGlb(
     },
   };
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadUral44202Glb(): Promise<unknown> {
+  return loadUralTemplate().catch(() => {});
+}

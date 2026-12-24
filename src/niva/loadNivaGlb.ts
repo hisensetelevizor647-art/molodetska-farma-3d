@@ -443,3 +443,8 @@ export function buildNivaFromGlb(
     },
   };
 }
+
+/** Pre-warm the GLB parts cache so vehicles spawn complete instead of half-built. */
+export function preloadNivaGlb(): Promise<unknown> {
+  return loadNivaParts().catch(() => {});
+}

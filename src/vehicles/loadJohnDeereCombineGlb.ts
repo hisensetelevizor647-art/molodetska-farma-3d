@@ -979,3 +979,8 @@ export function buildJohnDeereCombineFromGlb(
 
   return rig;
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadJohnDeereCombineGlb(): Promise<unknown> {
+  return loadJdCombineTemplate().catch(() => {});
+}

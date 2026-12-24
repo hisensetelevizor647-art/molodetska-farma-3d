@@ -1001,3 +1001,8 @@ export function buildZil131FromGlb(
 
   return rigRef;
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadZil131Glb(): Promise<unknown> {
+  return loadZil131Template().catch(() => {});
+}

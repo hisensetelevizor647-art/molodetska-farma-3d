@@ -740,3 +740,8 @@ export function buildGaz66FromGlb(
 
   return rig;
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadGaz66Glb(): Promise<unknown> {
+  return loadGaz66Template().catch(() => {});
+}

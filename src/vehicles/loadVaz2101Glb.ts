@@ -613,3 +613,8 @@ export function buildVaz2101FromGlb(
     },
   };
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadVaz2101Glb(): Promise<unknown> {
+  return loadVaz2101Template().catch(() => {});
+}

@@ -913,6 +913,7 @@ export function FarmHud({
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [cranePadOpen, setCranePadOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [craneKnob, setCraneKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const isForestryMachine =
     hud.activeVehicleKind === 'forestry_harvester' || hud.activeVehicleKind === 'forestry_forwarder';
@@ -1458,7 +1459,306 @@ export function FarmHud({
                   {t.doors}
                 </button>
               )}
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={t.controlPanel}
+                title={t.controlPanel}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setActionsOpen((v) => !v);
+                }}
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border shadow-lg ${
+                  actionsOpen
+                    ? 'border-amber-300 bg-amber-400 text-stone-950'
+                    : 'border-white/25 bg-[#161411]/88 text-amber-200'
+                }`}
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+                  <rect x="4" y="4" width="7" height="7" rx="1.5" />
+                  <rect x="13" y="4" width="7" height="7" rx="1.5" />
+                  <rect x="4" y="13" width="7" height="7" rx="1.5" />
+                  <rect x="13" y="13" width="7" height="7" rx="1.5" />
+                </svg>
+              </button>
             </div>
+            {actionsOpen && (
+              <div className="pointer-events-auto flex max-w-[74vw] flex-wrap gap-1.5 rounded-xl border border-white/15 bg-[#141310]/95 p-2 shadow-2xl backdrop-blur-sm">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onEnterExitVehicle();
+                  }}
+                  className="flex h-10 items-center justify-center rounded-xl border border-emerald-400/60 bg-emerald-950/90 px-3 text-[11px] font-black text-emerald-200 shadow-lg active:bg-emerald-400 active:text-stone-950"
+                >
+                  {isOnFoot ? t.enter : t.exit}
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onSetCameraMode(hud.cameraMode === 'thirdPerson' ? 'hood' : 'thirdPerson');
+                  }}
+                  className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                    hud.cameraMode === 'hood'
+                      ? 'border-cyan-300 bg-cyan-400 text-stone-950'
+                      : 'border-white/25 bg-[#161411]/90 text-cyan-200'
+                  }`}
+                >
+                  {hud.cameraMode === 'thirdPerson' ? t.cam1st : t.cam3rd}
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onToggleGps();
+                  }}
+                  className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                    hud.gpsEnabled
+                      ? 'border-sky-300 bg-sky-400 text-stone-950'
+                      : 'border-white/25 bg-[#161411]/90 text-sky-200'
+                  }`}
+                >
+                  {hud.gpsEnabled ? t.gpsOff : t.gpsOn}
+                </button>
+                {!isOnFoot && !hud.drivingTrain && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onToggleHazards();
+                    }}
+                    className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                      ap.hazardsOn
+                        ? 'border-rose-300 bg-rose-400 text-stone-950'
+                        : 'border-white/25 bg-[#161411]/90 text-rose-200'
+                    }`}
+                  >
+                    {t.hazards}
+                  </button>
+                )}
+                {!isOnFoot && !hud.drivingTrain && (hud.canHitchImplementName || hud.attachedImplementId) && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onToggleHitch();
+                    }}
+                    className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                      hud.attachedImplementId
+                        ? 'border-lime-300 bg-lime-400 text-stone-950'
+                        : 'border-white/25 bg-[#161411]/90 text-lime-200'
+                    }`}
+                  >
+                    {hud.attachedImplementId ? t.unhitch : t.hitch}
+                  </button>
+                )}
+                {!isOnFoot &&
+                  hud.attachedImplementKind &&
+                  [
+                    'trailer_2pts4',
+                    'semi_trailer_grain',
+                    'semi_trailer_timber',
+                    'semi_trailer_lowloader',
+                    'livestock_trailer',
+                    'bale_collector_square',
+                    'bale_collector_round',
+                  ].includes(hud.attachedImplementKind) && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onToggleDump();
+                      }}
+                      className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                        hud.trailerDumping
+                          ? 'border-amber-300 bg-amber-400 text-stone-950'
+                          : 'border-white/25 bg-[#161411]/90 text-amber-200'
+                      }`}
+                    >
+                      {hud.activeVehicleKind === 'zil130' || hud.activeVehicleKind === 'kamaz'
+                        ? t.lowerBodyBtn
+                        : t.unloadTrailerBtn}
+                    </button>
+                  )}
+                {!isOnFoot &&
+                  (hud.attachedImplementKind === 'seeder_sz36' ||
+                    hud.attachedImplementKind === 'seeder_amazone_6m') && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onToggleSeederDrop();
+                      }}
+                      className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                        hud.seederLowered
+                          ? 'border-lime-300 bg-lime-400 text-stone-950'
+                          : 'border-white/25 bg-[#161411]/90 text-lime-200'
+                      }`}
+                    >
+                      {hud.seederLowered ? t.liftStop : t.dropStart}
+                    </button>
+                  )}
+                {!isOnFoot && isCombine && (
+                  <>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onToggleSeederDrop();
+                      }}
+                      className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                        hud.combineHeaderActive
+                          ? 'border-yellow-300 bg-yellow-400 text-stone-950'
+                          : 'border-white/25 bg-[#161411]/90 text-yellow-200'
+                      }`}
+                    >
+                      {hud.combineHeaderActive ? t.headerOff : t.headerOn}
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onToggleCombineAuger();
+                      }}
+                      className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                        hud.combineAugerOpen
+                          ? 'border-amber-300 bg-amber-400 text-stone-950'
+                          : 'border-white/25 bg-[#161411]/90 text-amber-200'
+                      }`}
+                    >
+                      {hud.combineAugerOpen ? t.augerClose : t.augerOpen}
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onToggleCombineTransfer();
+                      }}
+                      className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                        hud.combineTransferring
+                          ? 'border-amber-300 bg-amber-400 text-stone-950'
+                          : 'border-white/25 bg-[#161411]/90 text-amber-200'
+                      }`}
+                    >
+                      {hud.combineTransferring ? t.transferStop : t.transferStart}
+                    </button>
+                  </>
+                )}
+                {!isOnFoot && !hud.drivingTrain && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onToggleHiredWorker();
+                    }}
+                    className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                      hud.activeVehicleHasWorker
+                        ? 'border-emerald-300 bg-emerald-400 text-stone-950'
+                        : 'border-white/25 bg-[#161411]/90 text-emerald-200'
+                    }`}
+                  >
+                    {hud.activeVehicleHasWorker ? t.fireWorker : t.hireWorker}
+                  </button>
+                )}
+                {!isOnFoot && hasHood && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onToggleBodyPart('hood');
+                    }}
+                    className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                      ap.hoodOpen
+                        ? 'border-sky-300 bg-sky-400 text-stone-950'
+                        : 'border-white/25 bg-[#161411]/90 text-sky-200'
+                    }`}
+                  >
+                    {hoodPartLabel}
+                  </button>
+                )}
+                {!isOnFoot && hasRear && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onToggleBodyPart('rear');
+                    }}
+                    className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[11px] font-black shadow-lg ${
+                      ap.rearOpen
+                        ? 'border-orange-300 bg-orange-400 text-stone-950'
+                        : 'border-white/25 bg-[#161411]/90 text-orange-200'
+                    }`}
+                  >
+                    {rearPartLabel}
+                  </button>
+                )}
+                {!isOnFoot && hasAnyBodyPart && !allOpen && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onToggleBodyPart('all');
+                    }}
+                    className="flex h-10 items-center justify-center rounded-xl border border-white/25 bg-[#161411]/90 px-3 text-[11px] font-black text-stone-100 shadow-lg"
+                  >
+                    {t.allParts}
+                  </button>
+                )}
+                {hud.drivingTrain && (
+                  <>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onSetTrainTrack((hud.trainTrackIndex + 3) % 4);
+                      }}
+                      className="flex h-10 items-center justify-center rounded-xl border border-sky-400/50 bg-sky-950/90 px-3 text-[11px] font-black text-sky-200 shadow-lg"
+                    >
+                      ⇤ {t.train}
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onSetTrainTrack((hud.trainTrackIndex + 1) % 4);
+                      }}
+                      className="flex h-10 items-center justify-center rounded-xl border border-sky-400/50 bg-sky-950/90 px-3 text-[11px] font-black text-sky-200 shadow-lg"
+                    >
+                      {t.train} ⇥
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onTrainStationAction();
+                      }}
+                      className="flex h-10 items-center justify-center rounded-xl border border-sky-300 bg-sky-400 px-3 text-[11px] font-black text-stone-950 shadow-lg"
+                    >
+                      {t.stationAction}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
@@ -1523,7 +1823,7 @@ export function FarmHud({
               onPointerCancel={() => onTouchInput({ handbrake: false })}
               className="flex h-13 w-13 touch-none select-none items-center justify-center rounded-2xl border-2 border-rose-400/60 bg-rose-950/90 text-[11px] font-black text-rose-200 shadow-2xl backdrop-blur-sm active:bg-rose-500 active:text-white"
             >
-              STOP
+              {isOnFoot ? 'RUN' : 'STOP'}
             </button>
             <div className="flex flex-col gap-2">
               <button

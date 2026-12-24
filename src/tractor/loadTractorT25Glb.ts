@@ -967,3 +967,8 @@ export function buildTractorT25FromGlb(
     },
   };
 }
+
+/** Pre-warm the GLB template cache so vehicles spawn complete instead of half-built. */
+export function preloadTractorT25Glb(): Promise<unknown> {
+  return loadT25Template().catch(() => {});
+}

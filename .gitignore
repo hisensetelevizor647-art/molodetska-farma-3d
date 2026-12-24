@@ -22,3 +22,5 @@ deploy-*.zip
 .aistudio/
 .antigravity/
 .vscode/
+
+/MolodetskaFarma-3D.apk

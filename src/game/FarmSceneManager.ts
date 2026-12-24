@@ -47,6 +47,7 @@ import { buildFreightTrain, type FreightTrainRig } from '../vehicles/buildTrain'
 import { buildTillageImplement, type TillageImplementRig } from '../tractor/buildTillageImplements';
 import { loadSavedLanguage, TRANSLATIONS } from './i18n';
 import { FarmAudioEngine } from './audio';
+import { startGlbPreload } from './preloadGlbModels';
 import {
   CROP_CATALOG,
   DEALERSHIP_SPAWN_BAYS,
@@ -494,6 +495,8 @@ export class FarmSceneManager {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private isSoftwareGl: boolean;
+  /** True on phones / the Android APK / software GL — enables aggressive perf scaling. */
+  private lowEndGl = false;
 
   private textures: NivaTextures;
   private materials: NivaMaterials;
@@ -717,6 +720,7 @@ export class FarmSceneManager {
         (window.matchMedia?.('(pointer: coarse)').matches ?? false) ||
         navigator.maxTouchPoints > 0);
     const lightweightGl = this.isSoftwareGl || isNativeMobile;
+    this.lowEndGl = lightweightGl;
 
     try {
       this.renderer = new THREE.WebGLRenderer({
@@ -909,6 +913,13 @@ export class FarmSceneManager {
     this.renderer.render(this.scene, this.camera);
     this.emitHud();
     this.scheduleNextFrame();
+
+    // Warm every GLB template cache in the background, one model at a time,
+    // so all vehicles/trees/crops spawn COMPLETE instead of half-loaded placeholders.
+    window.setTimeout(
+      () => startGlbPreload({ gapMs: this.lowEndGl ? 240 : 50 }),
+      400,
+    );
   }
 
   private resolveAdditionalPaintHex(kind: VehicleKind, paintId: PaintPresetId): string {
@@ -1345,6 +1356,9 @@ export class FarmSceneManager {
   }
 
   private spawnHighwayTraffic() {
+    // On phones / weak GPUs keep roughly half of the ambient AI traffic so the
+    // scene stays smooth and GLB models finish loading instead of flooding the parser.
+    const keepTrafficIdx = (idx: number) => !this.lowEndGl || idx % 2 === 0;
     this.highwayTotalLen = sampleHighwayLoop(HIGHWAY_LOOP_WAYPOINTS, 0).totalLength;
     this.cityLoopTotalLen = sampleHighwayLoop(CITY_TRAFFIC_LOOP, 0).totalLength;
     this.cityInnerLoopTotalLen = sampleHighwayLoop(CITY_INNER_LOOP, 0).totalLength;
@@ -1382,6 +1396,7 @@ export class FarmSceneManager {
       { kind: 'gaz_66', paintId: 'taiga', hex: '#4c5f41' },
     ];
     citySpecs.forEach((spec, idx) => {
+      if (!keepTrafficIdx(idx)) return;
       this.spawnTrafficActorAt(spec, 'city_loop', (idx / citySpecs.length) * this.cityLoopTotalLen);
     });
 
@@ -1410,6 +1425,7 @@ export class FarmSceneManager {
       { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4' },
     ];
     cityInnerSpecs.forEach((spec, idx) => {
+      if (!keepTrafficIdx(idx)) return;
       this.spawnTrafficActorAt(spec, 'city_inner', (idx / cityInnerSpecs.length) * this.cityInnerLoopTotalLen);
     });
 
@@ -1434,6 +1450,7 @@ export class FarmSceneManager {
       { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4' },
     ];
     loopSpecs.forEach((spec, idx) => {
+      if (!keepTrafficIdx(idx)) return;
       this.spawnTrafficActorAt(spec, 'loop', (idx / loopSpecs.length) * this.highwayTotalLen);
     });
 
@@ -1462,13 +1479,14 @@ export class FarmSceneManager {
       { kind: 'kraz_255', paintId: 'taiga', hex: '#46583b', route: 'nb_2', frac: 0.32 },
       { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4', route: 'sb_2', frac: 0.80 },
     ];
-    for (const item of expresswayFleet) {
+    expresswayFleet.forEach((item, idx) => {
+      if (!keepTrafficIdx(idx)) return;
       this.spawnTrafficActorAt(
         { kind: item.kind, paintId: item.paintId, hex: item.hex },
         item.route,
         this.expresswayLaneLen * item.frac,
       );
-    }
+    });
   }
 
   private buildImplementRigByKind(

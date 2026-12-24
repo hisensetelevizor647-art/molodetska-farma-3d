@@ -167,3 +167,8 @@ export function attachSingleMapleTree(targetGroup: THREE.Group, scale = 1.0): vo
       console.warn('[MapleTree] Failed to load single tree:', err);
     });
 }
+
+/** Pre-warm the GLB template cache so trees/vehicles spawn complete instead of half-built. */
+export function preloadMapleTreeGlb(): Promise<unknown> {
+  return loadMapleTreeTemplate().catch(() => {});
+}
