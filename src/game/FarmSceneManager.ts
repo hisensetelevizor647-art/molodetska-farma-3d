@@ -6039,11 +6039,13 @@ export class FarmSceneManager {
       const w = this.fieldWorkers[wi];
       // Gently pause when player or active car gets super close so GTA-style boarding [E] is effortless!
       const distPlayer = Math.hypot(playerX - w.x, playerZ - w.z);
+      let effectiveSpeed = distPlayer < 7.5 ? w.speedMs * 0.12 : w.speedMs;
       const remoteWorkerTarget =
         this.isMultiplayerGuest && this.remoteNpcWorkerTargets.size > 0
           ? this.remoteNpcWorkerTargets.get(`wk_${wi}`)
           : undefined;
       if (remoteWorkerTarget) {
+        effectiveSpeed = remoteWorkerTarget.speed;
         const alpha = Math.min(1, dt * 7);
         w.x += (remoteWorkerTarget.x - w.x) * alpha;
         w.z += (remoteWorkerTarget.z - w.z) * alpha;
@@ -6055,8 +6057,6 @@ export class FarmSceneManager {
         const wr = DRIVE_SPECS[w.kind].wheelRadius;
         w.wheelSpinRad = (w.wheelSpinRad + (remoteWorkerTarget.speed * dt) / wr) % (Math.PI * 2);
       } else {
-        const effectiveSpeed = distPlayer < 7.5 ? w.speedMs * 0.12 : w.speedMs;
-
         const targetLaneX =
           w.fieldX - w.halfW + (w.laneIndex / Math.max(1, w.laneCount - 1)) * (w.halfW * 2);
         const stepZ = effectiveSpeed * dt * w.dir;
@@ -9345,7 +9345,8 @@ export class FarmSceneManager {
         const fleetVeh = this.fleet.find((f) => f.id === vState.vehicleId);
         if (fleetVeh) {
           const dist = Math.hypot(vState.x - fleetVeh.pose.x, vState.z - fleetVeh.pose.z);
-          if (isRemoteDriver || dist > 0.25) {
+          const hasValidPos = Math.abs(vState.x) > 0.01 || Math.abs(vState.z) > 0.01;
+          if (hasValidPos && (isRemoteDriver || dist > 0.25)) {
             fleetVeh.pose.x += (vState.x - fleetVeh.pose.x) * 0.55;
             fleetVeh.pose.z += (vState.z - fleetVeh.pose.z) * 0.55;
             let dYaw = vState.yaw - fleetVeh.pose.yaw;
