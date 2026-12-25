@@ -97,6 +97,18 @@ export class FarmAudioEngine {
     }
   }
 
+  private playNativeHaptic(ms: number) {
+    try {
+      (
+        window as unknown as {
+          MolodetskaNative?: { vibrate?: (durationMs: number) => void };
+        }
+      ).MolodetskaNative?.vibrate?.(ms);
+    } catch {
+      // Browser environment
+    }
+  }
+
   public setMuted(muted: boolean) {
     this.muted = muted;
     if (this.engineGain && this.ctx) {
@@ -239,6 +251,7 @@ export class FarmAudioEngine {
   }
 
   public playHorn(vehicle: VehicleKind) {
+    this.playNativeHaptic(32);
     if (this.muted) return;
     this.ensureStarted();
     if (!this.ctx) return;
@@ -286,6 +299,7 @@ export class FarmAudioEngine {
   }
 
   public playHitchSound() {
+    this.playNativeHaptic(22);
     if (this.muted) return;
     this.ensureStarted();
     if (!this.ctx) return;
@@ -308,6 +322,7 @@ export class FarmAudioEngine {
   }
 
   public playChime(isSuccess: boolean) {
+    this.playNativeHaptic(isSuccess ? 38 : 18);
     if (this.muted) return;
     this.ensureStarted();
     if (!this.ctx) return;

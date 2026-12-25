@@ -186,15 +186,40 @@ export default function App() {
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
 
+  const lockedVehicleRef = useRef<string | null>(null);
+
   useEffect(() => {
     const manager = managerRef.current;
     if (!manager) return;
     if (hud.phase === 'playing' && mpSnapshot.room) {
       manager.syncRemotePlayers(mpSnapshot.players, mpSnapshot.user?.uid ?? null);
+      manager.syncRemoteVehicles(mpSnapshot.vehicles, mpSnapshot.user?.uid ?? null);
     } else {
       manager.syncRemotePlayers([], null);
+      manager.syncRemoteVehicles({}, null);
     }
-  }, [hud.phase, mpSnapshot.room, mpSnapshot.players, mpSnapshot.user?.uid]);
+  }, [hud.phase, mpSnapshot.room, mpSnapshot.players, mpSnapshot.vehicles, mpSnapshot.user?.uid]);
+
+  useEffect(() => {
+    if (hud.phase !== 'playing' || !mpSnapshot.room || !mpSnapshot.user) {
+      if (lockedVehicleRef.current) {
+        void multiplayerClient.releaseVehicleLock(lockedVehicleRef.current);
+        lockedVehicleRef.current = null;
+      }
+      return;
+    }
+    const desiredVehicleId = hud.playerMode === 'driving' ? hud.activeVehicleId : null;
+    if (desiredVehicleId !== lockedVehicleRef.current) {
+      const prevId = lockedVehicleRef.current;
+      lockedVehicleRef.current = desiredVehicleId;
+      if (prevId) {
+        void multiplayerClient.releaseVehicleLock(prevId);
+      }
+      if (desiredVehicleId) {
+        void multiplayerClient.tryAcquireVehicleLock(desiredVehicleId);
+      }
+    }
+  }, [hud.phase, hud.playerMode, hud.activeVehicleId, mpSnapshot.room?.code, mpSnapshot.user?.uid]);
 
   useEffect(() => {
     if (hud.phase !== 'playing' || !mpSnapshot.room || !mpSnapshot.user) return;
@@ -203,9 +228,19 @@ export default function App() {
       if (!manager) return;
       const localState = manager.getLocalPlayerState();
       void multiplayerClient.updatePlayerState(localState);
+      if (localState.vehicleId) {
+        void multiplayerClient.updateVehicleState({
+          vehicleId: localState.vehicleId,
+          x: localState.x,
+          y: localState.y,
+          z: localState.z,
+          yaw: localState.yaw,
+          speed: hud.speedKmh / 3.6,
+        });
+      }
     }, 250);
     return () => window.clearInterval(interval);
-  }, [hud.phase, mpSnapshot.room?.code, mpSnapshot.user?.uid]);
+  }, [hud.phase, hud.speedKmh, mpSnapshot.room?.code, mpSnapshot.user?.uid]);
   const [dockCollapsed, setDockCollapsed] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -483,7 +518,13 @@ export default function App() {
             muted={muted}
             onClose={() => setSettingsOpen(false)}
             onSelectLanguage={handleSelectLanguage}
-            onSetGameTimeHours={(hours) => managerRef.current?.setGameTimeHours(hours)}
+            onSetGameTimeHours={(hours) => {
+              managerRef.current?.setGameTimeHours(hours);
+              if (mpSnapshot.room) {
+                const tod = hours >= 6.5 && hours < 17.5 ? 'day' : hours >= 17.5 && hours < 20.5 ? 'sunset' : 'night';
+                void multiplayerClient.syncTimeOfDay(tod);
+              }
+            }}
             onSetTimeScale={(scale) => managerRef.current?.setTimeScale(scale)}
             onSelectPaint={(id) => managerRef.current?.setPaint(id)}
             onSetCameraMode={(mode) => managerRef.current?.setCameraMode(mode)}

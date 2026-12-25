@@ -1,9 +1,12 @@
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInAnonymously,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut as firebaseSignOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -152,6 +155,43 @@ function isLikelyMobileWebView(): boolean {
   return /wv|WebView|FBAN|FBAV|Instagram|Line|Twitter/i.test(ua);
 }
 
+const GOOGLE_WEB_CLIENT_ID =
+  (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined)?.trim() ||
+  '373246201147-cbrq7ab9ee0tned8tnio7bkq668t3dcr.apps.googleusercontent.com';
+
+interface NativeAndroidBridge {
+  requestGoogleIdToken?: (webClientId: string) => void;
+}
+
+function requestNativeAndroidGoogleToken(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const win = window as unknown as {
+      MolodetskaNative?: NativeAndroidBridge;
+      __onAndroidGoogleIdToken?: (token: string | null, err: string | null) => void;
+    };
+    const bridge = win.MolodetskaNative;
+    if (!bridge?.requestGoogleIdToken) {
+      reject(new Error('Native Android Google bridge unavailable'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      win.__onAndroidGoogleIdToken = undefined;
+      reject(new Error('Час очікування Google-входу вичерпано. Спробуйте швидкий вхід за імʼям.'));
+    }, 45_000);
+
+    win.__onAndroidGoogleIdToken = (token, err) => {
+      window.clearTimeout(timer);
+      win.__onAndroidGoogleIdToken = undefined;
+      if (token && token.trim()) {
+        resolve(token.trim());
+      } else {
+        reject(new Error(err || 'Вхід через Google скасовано'));
+      }
+    };
+    bridge.requestGoogleIdToken(GOOGLE_WEB_CLIENT_ID);
+  });
+}
+
 function errorMessage(err: unknown): string {
   if (err instanceof Error) {
     return err.message;
@@ -225,6 +265,28 @@ export class MultiplayerClient {
       return mockUser;
     }
 
+    // Inside the native Kotlin Android APK, use Android Credential Manager Google Sign-In
+    // so Google never blocks with WebView 403 disallowed_useragent!
+    const hasNativeGoogle =
+      typeof window !== 'undefined' &&
+      Boolean(
+        (window as unknown as { MolodetskaNative?: NativeAndroidBridge }).MolodetskaNative
+          ?.requestGoogleIdToken,
+      );
+    if (hasNativeGoogle) {
+      try {
+        const idToken = await requestNativeAndroidGoogleToken();
+        const credential = GoogleAuthProvider.credential(idToken);
+        const result = await signInWithCredential(auth, credential);
+        const mpUser = toMultiplayerUser(result.user);
+        this.updateSnapshot({ user: mpUser, busy: false });
+        return mpUser;
+      } catch (nativeErr) {
+        this.updateSnapshot({ busy: false, error: errorMessage(nativeErr) });
+        return null;
+      }
+    }
+
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 
@@ -253,6 +315,43 @@ export class MultiplayerClient {
           return null;
         }
       }
+      this.updateSnapshot({ busy: false, error: errorMessage(err) });
+      return null;
+    }
+  }
+
+  /**
+   * 1-tap online login with a custom farmer nickname using Firebase Anonymous Auth.
+   * Works reliably on every Android phone & browser even without Google Play Services.
+   */
+  public async signInWithNickname(rawName: string): Promise<MultiplayerUser | null> {
+    const cleanName = rawName.trim().slice(0, 32) || `Фермер #${Math.floor(100 + Math.random() * 900)}`;
+    this.updateSnapshot({ busy: true, error: null });
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      const mockUser: MultiplayerUser = {
+        uid: `mock_${Date.now().toString(36)}`,
+        displayName: cleanName,
+        photoURL: null,
+        email: null,
+        isMock: true,
+      };
+      this.updateSnapshot({ user: mockUser, busy: false, mode: 'mock' });
+      return mockUser;
+    }
+    try {
+      const result = await signInAnonymously(auth);
+      await updateProfile(result.user, { displayName: cleanName });
+      const mpUser: MultiplayerUser = {
+        uid: result.user.uid,
+        displayName: cleanName,
+        photoURL: null,
+        email: null,
+        isMock: false,
+      };
+      this.updateSnapshot({ user: mpUser, busy: false });
+      return mpUser;
+    } catch (err) {
       this.updateSnapshot({ busy: false, error: errorMessage(err) });
       return null;
     }

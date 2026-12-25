@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { attachMapleTreesInstanced, type MapleTreePlacement } from './loadMapleTreeGlb';
-import { applyRealisticWheatToInstancedMeshes } from './loadWheatClusterGlb';
+import {
+  attachMapleTreesInstanced,
+  type MapleTreeChunkEntry,
+  type MapleTreePlacement,
+} from './loadMapleTreeGlb';
+import { createWheatFieldLodUpdater, type WheatFieldLodEntry } from './loadWheatClusterGlb';
 import {
   DEALERSHIP_SPAWN_BAYS,
   ELEVATORS,
@@ -80,6 +84,7 @@ export interface FarmWorldRig {
   ) => TimeOfDayId;
   updateBeacon: (x: number, z: number, colorHex: string, elapsedSec: number) => void;
   updateWorld: (elapsedSec: number) => void;
+  updateDynamicWorldLod: (camX: number, camZ: number, lowEndGl: boolean) => void;
   stampFieldWork: (
     x: number,
     z: number,
@@ -2134,7 +2139,7 @@ export function buildFarmWorld(
     inst: THREE.InstancedMesh;
     localIdx: number;
   }[] = [];
-  const allWheatInsts: THREE.InstancedMesh[] = [];
+  const wheatFieldLodEntries: WheatFieldLodEntry[] = [];
   for (const wf of standingCropFields) {
     // Generous 2.05m inner margin + strict clamp guarantees ZERO stalks ever poke outside brown soil!
     const margin = 2.05;
@@ -2183,9 +2188,16 @@ export function buildFarmWorld(
     if (fieldInst.instanceColor) fieldInst.instanceColor.needsUpdate = true;
     fieldInst.computeBoundingSphere();
     worldGroup.add(fieldInst);
-    allWheatInsts.push(fieldInst);
+    wheatFieldLodEntries.push({
+      inst: fieldInst,
+      x: wf.x,
+      z: wf.z,
+      radius: Math.hypot(wf.width * 0.5, wf.length * 0.5),
+      cardGeo: wheatGeo,
+      cardMat: wheatMat,
+    });
   }
-  applyRealisticWheatToInstancedMeshes(allWheatInsts);
+  const updateWheatFieldLod = createWheatFieldLodUpdater(wheatFieldLodEntries);
 
   // Dense tall green grass tufts across ALL 4 grass meadows ("grass_home", "grass_west", "grass_ne", "grass_east")!
   const hayGeo = track(new THREE.CylinderGeometry(0.68, 0.68, 1.15, 14));
@@ -3465,6 +3477,37 @@ export function buildFarmWorld(
     return true;
   });
 
+  const updateDynamicWorldLod = (camX: number, camZ: number, lowEndGl: boolean) => {
+    updateWheatFieldLod(camX, camZ, lowEndGl);
+
+    const treeChunks = worldGroup.userData.mapleTreeChunks as MapleTreeChunkEntry[] | undefined;
+    if (treeChunks && treeChunks.length > 0) {
+      const maxTreeDist = lowEndGl ? 310 : 680;
+      const maxTreeDistSq = maxTreeDist * maxTreeDist;
+      for (const ch of treeChunks) {
+        const dx = ch.cx - camX;
+        const dz = ch.cz - camZ;
+        const vis = dx * dx + dz * dz <= maxTreeDistSq;
+        ch.bark.visible = vis;
+        ch.leaf.visible = vis;
+      }
+    }
+
+    if (lowEndGl) {
+      let nearGrass = false;
+      for (const gf of grassFields) {
+        const r = Math.hypot(gf.width * 0.5, gf.length * 0.5) + 340;
+        if (Math.hypot(camX - gf.x, camZ - gf.z) <= r) {
+          nearGrass = true;
+          break;
+        }
+      }
+      silageInst.visible = nearGrass;
+    } else {
+      silageInst.visible = true;
+    }
+  };
+
   return {
     worldGroup,
     colliders: safeColliders,
@@ -3474,6 +3517,7 @@ export function buildFarmWorld(
     applyTimeHours,
     updateBeacon,
     updateWorld,
+    updateDynamicWorldLod,
     stampFieldWork,
     spawnWorldBale,
     spawnStrawSwath,

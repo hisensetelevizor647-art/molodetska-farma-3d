@@ -70,17 +70,20 @@ let started = false;
 export function startGlbPreload(opts?: {
   /** Pause between models so the main thread can breathe (ms). Default 140. */
   gapMs?: number;
+  /** On mobile / low-RAM devices, only preload the 6 starter farm assets at boot; others stream on demand. */
+  essentialOnly?: boolean;
   /** Called after each model finishes: (completed, total). */
   onProgress?: (completed: number, total: number, label: string) => void;
 }): void {
   if (started) return;
   started = true;
   const gapMs = opts?.gapMs ?? 140;
-  const total = PRELOAD_STEPS.length;
+  const steps = opts?.essentialOnly ? PRELOAD_STEPS.slice(0, 6) : PRELOAD_STEPS;
+  const total = steps.length;
 
   void (async () => {
     let done = 0;
-    for (const step of PRELOAD_STEPS) {
+    for (const step of steps) {
       try {
         await step.run();
       } catch {

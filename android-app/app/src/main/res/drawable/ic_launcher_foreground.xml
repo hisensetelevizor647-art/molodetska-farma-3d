@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sun -->
+    <path
+        android:fillColor="#fde047"
+        android:pathData="M82,27m-9,0a9,9 0 1,0 18,0a9,9 0 1,0 -18,0" />
+    <!-- Exhaust Pipe -->
+    <path
+        android:fillColor="#1f2937"
+        android:pathData="M31,36L36,36L36,48L31,48Z" />
+    <!-- Tractor Green Hood -->
+    <path
+        android:fillColor="#22c55e"
+        android:strokeColor="#052e16"
+        android:strokeWidth="2"
+        android:pathData="M24,47L53,47L53,65L24,65Z" />
+    <!-- Yellow Panoramic Cab -->
+    <path
+        android:fillColor="#facc15"
+        android:strokeColor="#052e16"
+        android:strokeWidth="2"
+        android:pathData="M53,31L79,31L82,65L53,65Z" />
+    <!-- Cab Glass -->
+    <path
+        android:fillColor="#bae6fd"
+        android:strokeColor="#052e16"
+        android:strokeWidth="1.5"
+        android:pathData="M57,35L74,35L76,50L57,50Z" />
+    <!-- Front Tire -->
+    <path
+        android:fillColor="#18181b"
+        android:strokeColor="#052e16"
+        android:strokeWidth="2"
+        android:pathData="M33,71m-10,0a10,10 0 1,0 20,0a10,10 0 1,0 -20,0" />
+    <path
+        android:fillColor="#facc15"
+        android:pathData="M33,71m-4.5,0a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0" />
+    <!-- Rear Large Tire -->
+    <path
+        android:fillColor="#18181b"
+        android:strokeColor="#052e16"
+        android:strokeWidth="2.5"
+        android:pathData="M69,67m-15,0a15,15 0 1,0 30,0a15,15 0 1,0 -30,0" />
+    <path
+        android:fillColor="#22c55e"
+        android:strokeColor="#facc15"
+        android:strokeWidth="2"
+        android:pathData="M69,67m-7.5,0a7.5,7.5 0 1,0 15,0a7.5,7.5 0 1,0 -15,0" />
+    <path
+        android:fillColor="#18181b"
+        android:pathData="M69,67m-2.5,0a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0" />
+</vector>

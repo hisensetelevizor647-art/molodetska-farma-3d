@@ -1,4 +1,4 @@
-name: Build Android APK (Flutter)
+name: Build Android APK (Kotlin + Jetpack Compose + OpenGL ES 2.0)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Release APK
+    name: Build Native Android Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -23,7 +23,7 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install web dependencies & build 3D game
+      - name: Install web dependencies & build optimized 3D game
         env:
           VITE_FIREBASE_API_KEY: AIzaSyDOlOlFAlB8pr0MGRzvcti0nIVQUea9sEA
           VITE_FIREBASE_AUTH_DOMAIN: molodetska-farma-3d.firebaseapp.com
@@ -31,47 +31,19 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: molodetska-farma-3d.firebasestorage.app
           VITE_FIREBASE_MESSAGING_SENDER_ID: '373246201147'
           VITE_FIREBASE_APP_ID: 1:373246201147:web:a9f1a501ee69864f113b1e
+          VITE_GOOGLE_WEB_CLIENT_ID: 373246201147-cbrq7ab9ee0tned8tnio7bkq668t3dcr.apps.googleusercontent.com
         run: |
           npm ci --legacy-peer-deps
           npm run build
 
-      - name: Copy built web game into Flutter assets
+      - name: Copy built 3D assets into native Android app
         run: |
-          rm -rf mobile_app/assets/www
-          mkdir -p mobile_app/assets/www
-          cp -r dist/* mobile_app/assets/www/
-          # Remove unused scratch folder if present so APK stays compact
-          rm -rf mobile_app/assets/www/assets/aistudio
-          python3 - <<'PY'
-          from pathlib import Path
-          root = Path('mobile_app')
-          www = root / 'assets' / 'www'
-          dirs = sorted(
-              str(p.relative_to(root)).replace('\\', '/') + '/'
-              for p in [www, *www.rglob('*')]
-              if p.is_dir()
-          )
-          pubspec = root / 'pubspec.yaml'
-          text = pubspec.read_text(encoding='utf-8')
-          flutter_idx = text.rfind('\nflutter:\n')
-          if flutter_idx < 0:
-              raise SystemExit('pubspec.yaml is missing a flutter: section')
-          asset_lines = '\n'.join(f'    - {d}' for d in dirs)
-          pubspec.write_text(
-              text[:flutter_idx]
-              + '\nflutter:\n  uses-material-design: true\n  assets:\n    - assets/icon/\n'
-              + asset_lines
-              + '\n',
-              encoding='utf-8',
-          )
-          print('Registered Flutter asset dirs:', len(dirs))
-          PY
-          echo '--- www root ---'
-          ls -la mobile_app/assets/www
-          echo '--- models ---'
-          ls -la mobile_app/assets/www/models | head
-          echo '--- draco ---'
-          ls -la mobile_app/assets/www/draco
+          rm -rf android-app/app/src/main/assets/www
+          mkdir -p android-app/app/src/main/assets/www
+          cp -r dist/* android-app/app/src/main/assets/www/
+          rm -rf android-app/app/src/main/assets/www/assets/aistudio
+          ls -la android-app/app/src/main/assets/www
+          ls -la android-app/app/src/main/assets/www/models | head -n 15
 
       - name: Setup Java 17
         uses: actions/setup-java@v5
@@ -79,24 +51,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Flutter (3.38.9)
-        uses: subosito/flutter-action@v2
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          flutter-version: '3.38.9'
-          channel: 'stable'
-          cache: true
+          gradle-version: '8.10.2'
 
-      - name: Install Flutter packages & generate app icons
-        working-directory: mobile_app
+      - name: Build Kotlin + Jetpack Compose + OpenGL ES 2.0 Release APK
+        working-directory: android-app
         run: |
-          flutter pub get
-          dart run flutter_launcher_icons
-
-      - name: Build Android Release APK
-        working-directory: mobile_app
-        run: |
-          flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk ../MolodetskaFarma-3D.apk
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../MolodetskaFarma-3D.apk
           ls -lh ../MolodetskaFarma-3D.apk
 
       - name: Upload APK Artifact
@@ -115,6 +79,6 @@ jobs:
             gh release upload "$TAG" MolodetskaFarma-3D.apk --clobber
           else
             gh release create "$TAG" MolodetskaFarma-3D.apk \
-              --title "Молодецька Ферма 3D (Android APK)" \
-              --notes "Автоматична збірка Android-додатка на Flutter з вбудованим локальним сервером для 3D-гри (без чорного екрану, з іконкою та повноекранним режимом)."
+              --title "Молодецька Ферма 3D (Native Android Kotlin + Compose + OpenGL ES 2.0)" \
+              --notes "Нативна Android-збірка на Kotlin + Jetpack Compose + OpenGL ES 2.0 із оптимізованим 3D LOD пшениці/лісу/текстур, повним NPC-трафіком та живим Firebase-мультиплеєром."
           fi

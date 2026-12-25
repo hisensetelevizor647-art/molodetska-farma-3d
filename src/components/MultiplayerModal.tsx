@@ -55,6 +55,7 @@ export function MultiplayerModal({
 }: MultiplayerModalProps) {
   const { snapshot } = useMultiplayer(client);
   const [joinCode, setJoinCode] = useState('');
+  const [nickname, setNickname] = useState('');
   const [copied, setCopied] = useState(false);
 
   const syncedTime = snapshot.room?.timeOfDay;
@@ -142,19 +143,45 @@ export function MultiplayerModal({
         )}
 
         {!snapshot.user ? (
-          <button
-            type="button"
-            disabled={snapshot.busy}
-            onClick={() => void client.signInWithGoogle()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
-          >
-            <LogIn className="h-4 w-4" />
-            {snapshot.busy
-              ? 'Вхід...'
-              : snapshot.configured
-                ? 'Увійти через Google'
-                : 'Увійти (демо-профіль)'}
-          </button>
+          <div className="space-y-3">
+            <button
+              type="button"
+              disabled={snapshot.busy}
+              onClick={() => void client.signInWithGoogle()}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            >
+              <LogIn className="h-4 w-4" />
+              {snapshot.busy
+                ? 'Вхід...'
+                : snapshot.configured
+                  ? 'Увійти через Google'
+                  : 'Увійти (демо-профіль)'}
+            </button>
+
+            <div className="flex items-center gap-2 text-[11px] text-slate-400">
+              <div className="h-px flex-1 bg-white/10" />
+              <span>або швидко за імʼям</span>
+              <div className="h-px flex-1 bg-white/10" />
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value.slice(0, 28))}
+                placeholder="Ваше імʼя (напр. Олександр)"
+                className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={snapshot.busy}
+                onClick={() => void client.signInWithNickname(nickname)}
+                className="shrink-0 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-400 disabled:opacity-60"
+              >
+                Увійти
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="space-y-4">
             <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3">

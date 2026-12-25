@@ -47,7 +47,8 @@ import { buildFreightTrain, type FreightTrainRig } from '../vehicles/buildTrain'
 import { buildTillageImplement, type TillageImplementRig } from '../tractor/buildTillageImplements';
 import { loadSavedLanguage, TRANSLATIONS } from './i18n';
 import { FarmAudioEngine } from './audio';
-import type { RemotePlayer } from './multiplayer';
+import type { RemotePlayer, SyncedVehicleState } from './multiplayer';
+import { optimizeSceneForMobileGpu } from './mobileGlbOptimizer';
 import { startGlbPreload } from './preloadGlbModels';
 import {
   CROP_CATALOG,
@@ -312,6 +313,8 @@ interface NpcFieldWorker {
   steerAngle: number;
   wheelSpinRad: number;
   workCooldown: number;
+  rigHydrated?: boolean;
+  implementSpec?: { kind: ImplementKind; name: string; paintId: PaintPresetId; hex?: string };
   additionalRig?: AdditionalVehicleRig;
   t25Rig?: TractorT25Rig;
   attachedImplement?: {
@@ -351,6 +354,7 @@ interface TrafficActor {
   x: number;
   z: number;
   yaw: number;
+  rigHydrated?: boolean;
   nivaRig?: NivaVehicleRig;
   zilRig?: Zil130Rig;
   kamazRig?: KamazRig;
@@ -533,6 +537,9 @@ export class FarmSceneManager {
       labelKey: string;
     }
   >();
+  private remoteVehicleDrivers = new Map<string, { uid: string; name: string }>();
+  private lodFrameCounter = 0;
+  private mobOptFrameCounter = 0;
   private playerMode: PlayerControlMode = 'driving';
   private enterExitTimer = 0;
   private enterStartX = 0;
@@ -764,8 +771,10 @@ export class FarmSceneManager {
       });
     }
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = this.isMobileDevice ? 1.28 : 1.12;
+    this.renderer.toneMapping = this.lowEndGl
+      ? THREE.NoToneMapping
+      : THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = this.lowEndGl ? 1.05 : 1.12;
     this.renderer.setPixelRatio(
       this.isSoftwareGl || isNativeMobile
         ? 1
@@ -941,17 +950,37 @@ export class FarmSceneManager {
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.stepCamera(0.016);
+    this.farmWorld.updateDynamicWorldLod(
+      this.camera.position.x,
+      this.camera.position.z,
+      this.lowEndGl,
+    );
+    if (this.lowEndGl) {
+      optimizeSceneForMobileGpu(this.scene);
+    }
     this.renderer.render(this.scene, this.camera);
     this.emitHud();
     this.scheduleNextFrame();
 
-    // Warm every GLB template cache in the background, one model at a time,
-    // so all vehicles/trees/crops spawn COMPLETE instead of half-loaded placeholders.
-    // On mobile, defer slightly longer and increase inter-model gap to avoid OOM spikes.
+    try {
+      (
+        window as unknown as {
+          MolodetskaNative?: { notifySceneReady?: () => void };
+        }
+      ).MolodetskaNative?.notifySceneReady?.();
+    } catch {
+      // Running in normal browser
+    }
+
+    // Warm GLB template cache in the background; on mobile only preload the 6 essential
+    // starter assets at boot while other traffic/shop GLBs stream smoothly on demand.
     window.setTimeout(
       () => {
         try {
-          const maybePromise: unknown = startGlbPreload({ gapMs: this.lowEndGl ? 320 : 50 });
+          const maybePromise: unknown = startGlbPreload({
+            gapMs: this.lowEndGl ? 240 : 50,
+            essentialOnly: this.lowEndGl,
+          });
           if (maybePromise && typeof (maybePromise as Promise<unknown>).catch === 'function') {
             (maybePromise as Promise<unknown>).catch((err) => {
               console.warn('[FarmSceneManager] GLB preload error:', err);
@@ -961,7 +990,7 @@ export class FarmSceneManager {
           console.warn('[FarmSceneManager] GLB preload failed:', err);
         }
       },
-      this.lowEndGl ? 1000 : 400,
+      this.lowEndGl ? 900 : 400,
     );
   }
 
@@ -1239,7 +1268,8 @@ export class FarmSceneManager {
     }
 
     const id = `traffic_${this.nextTrafficCounter++}`;
-    const rigs = this.buildVehicleRig(spec.kind, spec.paintId, false);
+    const hydrateNow = !this.lowEndGl;
+    const rigs = hydrateNow ? this.buildVehicleRig(spec.kind, spec.paintId, false) : {};
     // Disable expensive real-time shadow casting on ambient AI traffic (keeps shadows crisp on player & buildings while saving 4000+ shadow draw calls!)
     const trafficRoot =
       rigs.nivaRig?.root ??
@@ -1348,7 +1378,7 @@ export class FarmSceneManager {
     // Attach a live 3-axle Wielton Grain Semi-Trailer to every highway NPC MAN TGX!
     // Semi-tractors (MAN TGX, Ural-44202, ZIL-131V, KAMAZ-5410) haul loaded grain semi-trailers to/from the City Bread Factory!
     let attachedSemiTrailer: TrafficActor['attachedSemiTrailer'];
-    if (isSemiTractorKind(spec.kind)) {
+    if (hydrateNow && isSemiTractorKind(spec.kind)) {
       const semiColors = ['#e2e6ec', '#dbe4ee', '#d6c7a1'];
       const semiRig = buildSemiTrailerGrain(semiColors[this.nextTrafficCounter % semiColors.length]);
       semiRig.root.traverse((obj) => {
@@ -1393,15 +1423,109 @@ export class FarmSceneManager {
       x: sample.x,
       z: sample.z,
       yaw: sample.yaw,
+      rigHydrated: hydrateNow,
       ...rigs,
       attachedSemiTrailer,
     });
   }
 
+  private hydrateTrafficActorRig(t: TrafficActor): void {
+    if (t.rigHydrated) return;
+    t.rigHydrated = true;
+    const rigs = this.buildVehicleRig(t.kind, t.paintId, false);
+    const root =
+      rigs.nivaRig?.root ??
+      rigs.zilRig?.root ??
+      rigs.kamazRig?.root ??
+      rigs.t25Rig?.root ??
+      rigs.additionalRig?.root;
+    if (root) {
+      root.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
+      });
+    }
+    t.nivaRig = rigs.nivaRig;
+    t.zilRig = rigs.zilRig;
+    t.kamazRig = rigs.kamazRig;
+    t.t25Rig = rigs.t25Rig;
+    t.additionalRig = rigs.additionalRig;
+
+    if (isSemiTractorKind(t.kind) && !t.attachedSemiTrailer) {
+      const semiColors = ['#e2e6ec', '#dbe4ee', '#d6c7a1'];
+      const hash = t.id.length + Math.abs(Math.round(t.distMeters));
+      const semiRig = buildSemiTrailerGrain(semiColors[hash % semiColors.length]);
+      semiRig.root.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
+      });
+      const cargo: CargoType = hash % 2 === 0 ? 'grain' : 'sunflower';
+      semiRig.setCargo(cargo);
+      semiRig.setHitched(true);
+      this.scene.add(semiRig.root);
+      const aiHitchZ =
+        t.kind === 'ural_tractor'
+          ? -2.52
+          : t.kind === 'zil131_tractor'
+            ? -2.32
+            : t.kind === 'kamaz_tractor' || t.kind === 'maz_504'
+              ? -1.96
+              : -1.82;
+      t.attachedSemiTrailer = {
+        rig: semiRig,
+        x: t.x + Math.sin(t.yaw) * aiHitchZ,
+        z: t.z + Math.cos(t.yaw) * aiHitchZ,
+        yaw: t.yaw,
+        wheelSpinRad: 0,
+        cargo,
+      };
+    }
+  }
+
+  private hydrateFieldWorkerRig(w: NpcFieldWorker): void {
+    if (w.rigHydrated) return;
+    w.rigHydrated = true;
+    const rigs = this.buildVehicleRig(w.kind, w.paintId, false);
+    if (isCombineKind(w.kind) && rigs.additionalRig?.hopperGrainMesh) {
+      rigs.additionalRig.hopperGrainMesh.visible = true;
+    }
+    w.t25Rig = rigs.t25Rig;
+    w.additionalRig = rigs.additionalRig;
+    if (w.implementSpec && !w.attachedImplement) {
+      const impSpec = w.implementSpec;
+      const impRigs = this.buildImplementRigByKind(impSpec.kind, impSpec.paintId, impSpec.hex);
+      impRigs.seederRig?.setDropProgress(1);
+      impRigs.tillageRig?.setDropProgress(1);
+      impRigs.balerRig?.setDropProgress(1);
+      impRigs.headerRig?.setDropProgress(1);
+      impRigs.specialtyRig?.setDropProgress?.(1);
+      if (impSpec.kind === 'baler_square_wheat') {
+        impRigs.balerRig?.setCargo('straw_bales');
+      } else if (impSpec.kind === 'baler_round_silage') {
+        impRigs.balerRig?.setCargo('silage');
+      } else if (impSpec.kind === 'bale_collector_square') {
+        impRigs.specialtyRig?.setCargo?.('straw_bales');
+      } else if (impSpec.kind === 'bale_collector_round') {
+        impRigs.specialtyRig?.setCargo?.('silage');
+      } else if (impSpec.kind === 'tanker_manure') {
+        impRigs.tankerRig?.setCargo('manure');
+      }
+      const offsetZ = isHeaderImplement(impSpec.kind) ? 2.65 : -2.6;
+      w.attachedImplement = {
+        kind: impSpec.kind,
+        name: impSpec.name,
+        paintId: impSpec.paintId,
+        x: w.x + Math.sin(w.yaw) * offsetZ,
+        z: w.z + Math.cos(w.yaw) * offsetZ,
+        yaw: w.yaw,
+        wheelSpinRad: w.wheelSpinRad,
+        ...impRigs,
+      };
+    }
+  }
+
   private spawnHighwayTraffic() {
-    // On phones / weak GPUs keep ~1/3 of the ambient AI traffic so roads stay lively
-    // without saturating memory or stalling GLB model streaming in Android WebView.
-    const keepTrafficIdx = (idx: number) => !this.lowEndGl || idx % 3 === 0;
+    // Spawn 100% of ALL road NPCs on both mobile & desktop! Mobile uses lazy on-demand
+    // rig hydration + distance culling so the whole map stays packed with live traffic at 60 FPS.
+    const keepTrafficIdx = (_idx: number) => true;
     this.highwayTotalLen = sampleHighwayLoop(HIGHWAY_LOOP_WAYPOINTS, 0).totalLength;
     this.cityLoopTotalLen = sampleHighwayLoop(CITY_TRAFFIC_LOOP, 0).totalLength;
     this.cityInnerLoopTotalLen = sampleHighwayLoop(CITY_INNER_LOOP, 0).totalLength;
@@ -1491,6 +1615,12 @@ export class FarmSceneManager {
       { kind: 'gaz_66', paintId: 'taiga', hex: '#4c5f41' },
       { kind: 'gaz_66_kung', paintId: 'cobalt', hex: '#2c5c8a' },
       { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4' },
+      { kind: 'mtz82', paintId: 'cobalt', hex: '#38a8f0' },
+      { kind: 't150k', paintId: 'cobalt', hex: '#1c6ab5' },
+      { kind: 'gaz_52', paintId: 'cobalt', hex: '#2d82c4' },
+      { kind: 'gaz_66_open', paintId: 'cobalt', hex: '#2563a8' },
+      { kind: 'paz_3205', paintId: 'alpine', hex: '#f3f5f7' },
+      { kind: 'laz_695', paintId: 'cherry', hex: '#c83e32' },
     ];
     loopSpecs.forEach((spec, idx) => {
       if (!keepTrafficIdx(idx)) return;
@@ -1834,8 +1964,6 @@ export class FarmSceneManager {
     };
 
     for (let idx = 0; idx < workerSpecs.length; idx++) {
-      // On mobile / weak GPUs keep half of the NPC field workers to reduce draw calls and memory.
-      if (this.lowEndGl && idx % 2 === 1) continue;
       const sp = workerSpecs[idx];
       // Do not respawn an NPC field machine that the player already hijacked into their saved fleet!
       if (this.hijackedWorkerIds.has(sp.id) && this.hijackedWorkerIds.size < 9) {
@@ -1860,12 +1988,13 @@ export class FarmSceneManager {
         laneX = field.x - halfW + (laneIndex / Math.max(1, laneCount - 1)) * (halfW * 2);
       }
 
-      const rigs = this.buildVehicleRig(sp.kind, sp.paintId, false);
-      if (isCombineKind(sp.kind) && rigs.additionalRig?.hopperGrainMesh) {
+      const hydrateNow = !this.lowEndGl;
+      const rigs = hydrateNow ? this.buildVehicleRig(sp.kind, sp.paintId, false) : {};
+      if (hydrateNow && isCombineKind(sp.kind) && rigs.additionalRig?.hopperGrainMesh) {
         rigs.additionalRig.hopperGrainMesh.visible = true;
       }
       let attachedImplement: NpcFieldWorker['attachedImplement'];
-      if (sp.implement) {
+      if (hydrateNow && sp.implement) {
         const impRigs = this.buildImplementRigByKind(
           sp.implement.kind,
           sp.implement.paintId,
@@ -1918,6 +2047,8 @@ export class FarmSceneManager {
         x: laneX,
         z: startZ,
         yaw: 0,
+        rigHydrated: hydrateNow,
+        implementSpec: sp.implement,
         steerAngle: 0,
         wheelSpinRad: 0,
         workCooldown: 0,
@@ -2543,6 +2674,12 @@ export class FarmSceneManager {
     let wasTraffic = false;
 
     if (nearest.source === 'fleet') {
+      const occ = this.remoteVehicleDrivers.get(nearest.id);
+      if (occ) {
+        this.showBanner(`Техніка зайнята: ${occ.name}`);
+        this.emitHud();
+        return;
+      }
       targetVehicle = this.fleet.find((v) => v.id === nearest.id);
     } else {
       // Check Live NPC Field Workers first (INSTANT GTA-style hijacking right on the field!)
@@ -2669,6 +2806,7 @@ export class FarmSceneManager {
   }
 
   private convertFieldWorkerToFleet(worker: NpcFieldWorker): FleetVehicle {
+    this.hydrateFieldWorkerRig(worker);
     // Record hijacked worker ID and assign permanent unique fleet & implement IDs (zero save/load ID collisions!)
     this.hijackedWorkerIds.add(worker.id);
     const ownedVehicleId = `npc_field_owned_${this.nextShopCounter++}`;
@@ -2895,6 +3033,7 @@ export class FarmSceneManager {
   }
 
   private convertTrafficActorToFleet(actor: TrafficActor): FleetVehicle {
+    this.hydrateTrafficActorRig(actor);
     // Assign permanent unique owned IDs — zero SpotLight creation, zero shader recompile!
     const ownedCarId = `npc_car_owned_${this.nextShopCounter++}`;
 
@@ -4495,6 +4634,12 @@ export class FarmSceneManager {
   }
 
   public selectVehicle(id: VehicleId) {
+    const occ = this.remoteVehicleDrivers.get(id);
+    if (occ) {
+      this.showBanner(`Техніка зайнята: ${occ.name}`);
+      this.emitHud();
+      return;
+    }
     const target = this.fleet.find((v) => v.id === id);
     if (!target) return;
     const prev = this.getActiveVehicle();
@@ -4522,16 +4667,14 @@ export class FarmSceneManager {
 
   public cycleToNextVehicle() {
     if (!this.fleet.length) return;
-    if (this.playerMode === 'onFoot') {
-      // Jump straight into active/first vehicle or next vehicle cleanly
-      const idx = this.fleet.findIndex((v) => v.id === this.activeVehicleId);
-      const next = this.fleet[(idx + 1 + this.fleet.length) % this.fleet.length];
-      this.selectVehicle(next.id);
-      return;
-    }
     const currentIndex = this.fleet.findIndex((v) => v.id === this.activeVehicleId);
-    const next = this.fleet[(currentIndex + 1 + this.fleet.length) % this.fleet.length];
-    this.selectVehicle(next.id);
+    for (let step = 1; step <= this.fleet.length; step++) {
+      const cand = this.fleet[(currentIndex + step + this.fleet.length) % this.fleet.length];
+      if (!this.remoteVehicleDrivers.has(cand.id)) {
+        this.selectVehicle(cand.id);
+        return;
+      }
+    }
   }
 
   public teleportToShop() {
@@ -4929,6 +5072,19 @@ export class FarmSceneManager {
     }
 
     this.farmWorld.updateWorld(this.elapsedSec);
+
+    if (++this.lodFrameCounter >= 12) {
+      this.lodFrameCounter = 0;
+      this.farmWorld.updateDynamicWorldLod(
+        this.camera.position.x,
+        this.camera.position.z,
+        this.lowEndGl,
+      );
+    }
+    if (this.lowEndGl && ++this.mobOptFrameCounter >= 90) {
+      this.mobOptFrameCounter = 0;
+      optimizeSceneForMobileGpu(this.scene);
+    }
 
     // Continuous flowing 24-hour in-game clock: 1x = EXACTLY 1 in-game hour per 3 real minutes (180 real seconds)!
     if (this.phase === 'playing' && this.timeScale > 0) {
@@ -5606,6 +5762,10 @@ export class FarmSceneManager {
       kind: v.kind,
     }));
 
+    let hydratedTrafficThisFrame = 0;
+    const trafficCullRadius = this.lowEndGl ? 205 : 265;
+    const trafficCullRadiusSq = trafficCullRadius * trafficCullRadius;
+
     for (let i = 0; i < this.traffic.length; i++) {
       const t = this.traffic[i];
       if (t.respawnCooldown > 0) {
@@ -5718,11 +5878,11 @@ export class FarmSceneManager {
       const wr = DRIVE_SPECS[t.kind].wheelRadius;
       t.wheelSpinRad = (t.wheelSpinRad + stepDist / wr) % (Math.PI * 2);
 
-      // Hide smoothly deep inside mountain tunnel tubes (|z| > 696) OR when far from player (>255m) to keep 60 FPS!
+      // Hide smoothly deep inside mountain tunnel tubes (|z| > 696) OR when far from player to keep 60 FPS!
       const insideTunnelMouth = t.route !== 'loop' && Math.abs(t.z) > 696;
       const dxP = t.x - pedRefX;
       const dzP = t.z - pedRefZ;
-      const isFarTraffic = dxP * dxP + dzP * dzP > 255 * 255;
+      const isFarTraffic = dxP * dxP + dzP * dzP > trafficCullRadiusSq;
       if (insideTunnelMouth || isFarTraffic) {
         if (t.nivaRig) t.nivaRig.root.visible = false;
         else if (t.zilRig) t.zilRig.root.visible = false;
@@ -5731,6 +5891,11 @@ export class FarmSceneManager {
         else if (t.additionalRig) t.additionalRig.root.visible = false;
         if (t.attachedSemiTrailer) t.attachedSemiTrailer.rig.root.visible = false;
         continue;
+      }
+      if (!t.rigHydrated) {
+        if (hydratedTrafficThisFrame >= 1) continue;
+        this.hydrateTrafficActorRig(t);
+        hydratedTrafficThisFrame += 1;
       }
       const gy = driveSurfaceHeightAt(t.x, t.z);
       const slope = terrainSlopeAt(
@@ -5833,10 +5998,13 @@ export class FarmSceneManager {
   }
 
   private stepNpcFieldWorkers(dt: number) {
+    const playerX = this.playerMode === 'onFoot' ? this.farmerPose.x : this.getActiveVehicle().pose.x;
+    const playerZ = this.playerMode === 'onFoot' ? this.farmerPose.z : this.getActiveVehicle().pose.z;
+    const workerCullRadius = this.lowEndGl ? 225 : 380;
+    let hydratedWorkerThisFrame = 0;
+
     for (const w of this.fieldWorkers) {
       // Gently pause when player or active car gets super close so GTA-style boarding [E] is effortless!
-      const playerX = this.playerMode === 'onFoot' ? this.farmerPose.x : this.getActiveVehicle().pose.x;
-      const playerZ = this.playerMode === 'onFoot' ? this.farmerPose.z : this.getActiveVehicle().pose.z;
       const distPlayer = Math.hypot(playerX - w.x, playerZ - w.z);
       const effectiveSpeed = distPlayer < 7.5 ? w.speedMs * 0.12 : w.speedMs;
 
@@ -5872,6 +6040,48 @@ export class FarmSceneManager {
 
       const wr = DRIVE_SPECS[w.kind].wheelRadius;
       w.wheelSpinRad = (w.wheelSpinRad + (effectiveSpeed * dt) / wr) % (Math.PI * 2);
+
+      // Distance-cull 3D worker rigs & implements on far fields while keeping full map simulation!
+      if (distPlayer > workerCullRadius) {
+        if (w.t25Rig) w.t25Rig.root.visible = false;
+        if (w.additionalRig) w.additionalRig.root.visible = false;
+        if (w.attachedImplement) {
+          const impRig =
+            w.attachedImplement.trailerRig ??
+            w.attachedImplement.semiTrailerRig ??
+            w.attachedImplement.seederRig ??
+            w.attachedImplement.tillageRig ??
+            w.attachedImplement.balerRig ??
+            w.attachedImplement.livestockRig ??
+            w.attachedImplement.headerRig ??
+            w.attachedImplement.tankerRig ??
+            w.attachedImplement.specialtyRig;
+          if (impRig) impRig.root.visible = false;
+        }
+        continue;
+      }
+
+      if (!w.rigHydrated) {
+        if (hydratedWorkerThisFrame >= 1) continue;
+        this.hydrateFieldWorkerRig(w);
+        hydratedWorkerThisFrame += 1;
+      }
+
+      if (w.t25Rig) w.t25Rig.root.visible = true;
+      if (w.additionalRig) w.additionalRig.root.visible = true;
+      if (w.attachedImplement) {
+        const impRig =
+          w.attachedImplement.trailerRig ??
+          w.attachedImplement.semiTrailerRig ??
+          w.attachedImplement.seederRig ??
+          w.attachedImplement.tillageRig ??
+          w.attachedImplement.balerRig ??
+          w.attachedImplement.livestockRig ??
+          w.attachedImplement.headerRig ??
+          w.attachedImplement.tankerRig ??
+          w.attachedImplement.specialtyRig;
+        if (impRig) impRig.root.visible = true;
+      }
 
       const gy = driveSurfaceHeightAt(w.x, w.z);
       const slope = terrainSlopeAt(w.x, w.z, w.yaw, DRIVE_SPECS[w.kind].wheelbase, getVehicleTrackWidth(w.kind));
@@ -8411,6 +8621,7 @@ export class FarmSceneManager {
   // =========================================================================
 
   private handlePointerDown = (e: PointerEvent) => {
+    this.audio.ensureStarted();
     if (this.phase !== 'playing' || this.activeCamPointerId !== null) return;
     if (e.pointerType === 'touch' || e.button === 0 || e.button === 2) {
       this.isDraggingCam = true;
@@ -8559,6 +8770,8 @@ export class FarmSceneManager {
       this.heldKeys.clear();
       this.isDraggingCam = false;
       this.touchInput = { throttle: 0, steer: 0, handbrake: false };
+    } else {
+      this.audio.ensureStarted();
     }
   };
 
@@ -9032,13 +9245,49 @@ export class FarmSceneManager {
     actor.sprite.material.dispose();
   }
 
+  public syncRemoteVehicles(
+    vehicles: Record<string, SyncedVehicleState>,
+    localUid: string | null,
+  ): void {
+    this.remoteVehicleDrivers.clear();
+    for (const vState of Object.values(vehicles)) {
+      if (!vState || !vState.vehicleId) continue;
+      const isRemoteDriver = Boolean(vState.driverUid && vState.driverUid !== localUid);
+      if (isRemoteDriver && vState.driverUid) {
+        this.remoteVehicleDrivers.set(vState.vehicleId, {
+          uid: vState.driverUid,
+          name: vState.driverName || 'Гравець',
+        });
+      }
+      // Smoothly move fleet vehicles driven by another player (never overwrite the vehicle we are driving!)
+      if (isRemoteDriver && !(this.playerMode === 'driving' && this.activeVehicleId === vState.vehicleId)) {
+        const fleetVeh = this.fleet.find((f) => f.id === vState.vehicleId);
+        if (fleetVeh) {
+          fleetVeh.pose.x += (vState.x - fleetVeh.pose.x) * 0.55;
+          fleetVeh.pose.z += (vState.z - fleetVeh.pose.z) * 0.55;
+          let dYaw = vState.yaw - fleetVeh.pose.yaw;
+          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          fleetVeh.pose.yaw += dYaw * 0.55;
+          fleetVeh.pose.speed = vState.speed;
+          const wr = DRIVE_SPECS[fleetVeh.kind].wheelRadius;
+          fleetVeh.pose.wheelSpinRad =
+            (fleetVeh.pose.wheelSpinRad + (vState.speed * 0.08) / wr) % (Math.PI * 2);
+        }
+      }
+    }
+  }
+
   public syncRemotePlayers(players: RemotePlayer[], localUid?: string | null): void {
     const activeIds = new Set<string>();
     for (const p of players) {
       if (localUid && p.uid === localUid) continue;
       activeIds.add(p.uid);
 
-      const labelText = p.vehicleId ? `🚜 ${p.name} · ${p.vehicleId}` : p.name;
+      const fleetVeh = p.vehicleId ? this.fleet.find((f) => f.id === p.vehicleId) : null;
+      const labelText = p.vehicleId
+        ? `🚜 ${p.name}${fleetVeh ? ` · ${fleetVeh.name.split(' ')[0]}` : ''}`
+        : p.name;
       let actor = this.remotePlayerActors.get(p.uid);
       if (!actor) {
         const group = new THREE.Group();

@@ -85,6 +85,13 @@ function loadMapleTreeTemplate(): Promise<MapleTreeTemplate> {
   return templatePromise;
 }
 
+export interface MapleTreeChunkEntry {
+  bark: THREE.InstancedMesh;
+  leaf: THREE.InstancedMesh;
+  cx: number;
+  cz: number;
+}
+
 export function attachMapleTreesInstanced(
   parent: THREE.Group,
   placements: MapleTreePlacement[],
@@ -99,7 +106,7 @@ export function attachMapleTreesInstanced(
 
   void loadMapleTreeTemplate()
     .then((tpl) => {
-      const cellSize = 260;
+      const cellSize = 160;
       const chunks = new Map<string, MapleTreePlacement[]>();
       for (const p of placements) {
         const cx = Math.floor(p.x / cellSize);
@@ -113,19 +120,42 @@ export function attachMapleTreesInstanced(
         list.push(p);
       }
 
+      const barkMatToUse: THREE.Material = isSoftwareGl
+        ? new THREE.MeshLambertMaterial({
+            map: tpl.barkMat.map ?? null,
+            color: tpl.barkMat.color.clone(),
+          })
+        : tpl.barkMat;
+      const leafMatToUse: THREE.Material = isSoftwareGl
+        ? new THREE.MeshLambertMaterial({
+            map: tpl.leafMat.map ?? null,
+            color: tpl.leafMat.color.clone(),
+            side: THREE.DoubleSide,
+            alphaTest: tpl.leafMat.alphaTest > 0 ? tpl.leafMat.alphaTest : 0.25,
+          })
+        : tpl.leafMat;
+      if (isSoftwareGl) {
+        _disposables.push(barkMatToUse, leafMatToUse);
+      }
+
       const dummy = new THREE.Object3D();
       const cTmp = new THREE.Color();
+      const chunkEntries: MapleTreeChunkEntry[] = [];
 
       for (const list of chunks.values()) {
-        const barkInst = new THREE.InstancedMesh(tpl.barkGeo, tpl.barkMat, list.length);
-        const leafInst = new THREE.InstancedMesh(tpl.leafGeo, tpl.leafMat, list.length);
+        const barkInst = new THREE.InstancedMesh(tpl.barkGeo, barkMatToUse, list.length);
+        const leafInst = new THREE.InstancedMesh(tpl.leafGeo, leafMatToUse, list.length);
         barkInst.castShadow = !isSoftwareGl;
-        barkInst.receiveShadow = true;
+        barkInst.receiveShadow = !isSoftwareGl;
         leafInst.castShadow = !isSoftwareGl;
-        leafInst.receiveShadow = true;
+        leafInst.receiveShadow = !isSoftwareGl;
 
+        let sumX = 0;
+        let sumZ = 0;
         for (let i = 0; i < list.length; i++) {
           const p = list[i];
+          sumX += p.x;
+          sumZ += p.z;
           dummy.position.set(p.x, p.y, p.z);
           dummy.rotation.set(0, p.rotY, 0);
           dummy.scale.set(p.scale, p.scale, p.scale);
@@ -142,7 +172,15 @@ export function attachMapleTreesInstanced(
         barkInst.computeBoundingSphere();
         leafInst.computeBoundingSphere();
         group.add(barkInst, leafInst);
+        chunkEntries.push({
+          bark: barkInst,
+          leaf: leafInst,
+          cx: sumX / list.length,
+          cz: sumZ / list.length,
+        });
       }
+
+      parent.userData.mapleTreeChunks = chunkEntries;
     })
     .catch((err) => {
       console.warn('[MapleTrees] Failed to load Maple_Tree_Optimized.glb:', err);

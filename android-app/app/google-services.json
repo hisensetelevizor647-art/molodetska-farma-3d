@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "373246201147",
+    "project_id": "molodetska-farma-3d",
+    "storage_bucket": "molodetska-farma-3d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:373246201147:android:87c086430f17efb2113b1e",
+        "android_client_info": {
+          "package_name": "com.molodetskafarma.game"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "373246201147-krlq8murms0g6vaf30fa6craskj5dhjb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.molodetskafarma.game",
+            "certificate_hash": "3074522f70d2ab38aac25290064e3561c763446d"
+          }
+        },
+        {
+          "client_id": "373246201147-cbrq7ab9ee0tned8tnio7bkq668t3dcr.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD_Rc_62Oac6xEACCRAJV4hdItlnl2Rdbk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "373246201147-cbrq7ab9ee0tned8tnio7bkq668t3dcr.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
