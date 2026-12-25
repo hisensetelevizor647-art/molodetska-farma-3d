@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Native Android Release APK
+    name: Build Compact Native Android Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -22,6 +22,17 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+
+      - name: Compress 3D GLB models (Draco + WebP)
+        run: |
+          mkdir -p /tmp/glb-opt
+          cd /tmp/glb-opt
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 draco3dgltf meshoptimizer sharp
+          cp "$GITHUB_WORKSPACE/scripts/compress-models-ci.mjs" /tmp/glb-opt/run.mjs
+          node /tmp/glb-opt/run.mjs "$GITHUB_WORKSPACE/public/models"
+          cd "$GITHUB_WORKSPACE"
+          du -sh public/models
 
       - name: Install web dependencies & build optimized 3D game
         env:
@@ -42,8 +53,8 @@ jobs:
           mkdir -p android-app/app/src/main/assets/www
           cp -r dist/* android-app/app/src/main/assets/www/
           rm -rf android-app/app/src/main/assets/www/assets/aistudio
-          ls -la android-app/app/src/main/assets/www
-          ls -la android-app/app/src/main/assets/www/models | head -n 15
+          du -sh android-app/app/src/main/assets/www
+          du -sh android-app/app/src/main/assets/www/models
 
       - name: Setup Java 17
         uses: actions/setup-java@v5
@@ -56,7 +67,7 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Build Kotlin + Jetpack Compose + OpenGL ES 2.0 Release APK
+      - name: Build Kotlin + Jetpack Compose + OpenGL ES 2.0 Release APK (R8 shrunk)
         working-directory: android-app
         run: |
           gradle assembleRelease --no-daemon --stacktrace
@@ -79,6 +90,16 @@ jobs:
             gh release upload "$TAG" MolodetskaFarma-3D.apk --clobber
           else
             gh release create "$TAG" MolodetskaFarma-3D.apk \
-              --title "Молодецька Ферма 3D (Native Android Kotlin + Compose + OpenGL ES 2.0)" \
-              --notes "Нативна Android-збірка на Kotlin + Jetpack Compose + OpenGL ES 2.0 із оптимізованим 3D LOD пшениці/лісу/текстур, повним NPC-трафіком та живим Firebase-мультиплеєром."
+              --title "Молодецька Ферма 3D (Compact Native Android Kotlin + Compose + OpenGL ES 2.0)" \
+              --notes "Ультракомпактна нативна Android-збірка на Kotlin + Jetpack Compose + OpenGL ES 2.0 із Draco+WebP стисненням усіх 26 3D-моделей, R8-оптимізацією, 100% NPC та живим Firebase-мультиплеєром."
+          fi
+
+      - name: Commit compressed GLB models back to main [skip ci]
+        run: |
+          if ! git diff --quiet public/models; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add public/models
+            git commit -m "Compress 3D GLB models with Draco + WebP [skip ci]"
+            git push origin HEAD:main
           fi

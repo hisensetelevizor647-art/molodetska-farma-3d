@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from '../vehicles/sharedGltfLoader';
 import { buildRoundedBlackBumper, type NivaBodyParts } from './buildBodyShell';
 import { createNivaWheel } from './buildWheelAndChassis';
 import { NIVA_SPECS, type PaintPresetId } from './config';
@@ -129,7 +129,7 @@ function loadNivaParts(): Promise<NivaPart[]> {
   if (cachedParts) return Promise.resolve(cachedParts);
   if (loadPromise) return loadPromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   loadPromise = new Promise<NivaPart[]>((resolve, reject) => {
     loader.load(
       GLB_URL,

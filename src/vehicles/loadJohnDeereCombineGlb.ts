@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from './sharedGltfLoader';
 import type { AdditionalVehicleRig } from './buildAdditionalVehicles';
 
 const GLB_URL = `${import.meta.env.BASE_URL}models/JohnDeere_CTS_Combine.glb`;
@@ -101,7 +101,7 @@ function loadJdCombineTemplate(): Promise<JdCombineTemplate> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (templatePromise) return templatePromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   templatePromise = new Promise<JdCombineTemplate>((resolve, reject) => {
     loader.load(
       GLB_URL,

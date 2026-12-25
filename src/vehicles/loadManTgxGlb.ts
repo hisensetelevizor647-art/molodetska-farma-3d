@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from './sharedGltfLoader';
 import type { AdditionalVehicleRig } from './buildAdditionalVehicles';
 
 const GLB_URL = `${import.meta.env.BASE_URL}models/MAN_TGX_Optimized.glb`;
@@ -217,7 +217,7 @@ function loadManTemplate(): Promise<ManGlbTemplate> {
   if (templatePromise) return templatePromise;
 
   templatePromise = new Promise<ManGlbTemplate>((resolve, reject) => {
-    const loader = new GLTFLoader();
+    const loader = createSharedGltfLoader();
     loader.load(
       GLB_URL,
       (gltf) => {

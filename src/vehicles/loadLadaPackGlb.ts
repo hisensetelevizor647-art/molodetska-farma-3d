@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from './sharedGltfLoader';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AdditionalVehicleRig } from './buildAdditionalVehicles';
 
@@ -291,7 +291,7 @@ function loadLadaPackTemplates(): Promise<Record<LadaPackKind, LadaVariantTempla
   if (cachedTemplates) return Promise.resolve(cachedTemplates);
   if (templatePromise) return templatePromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   templatePromise = new Promise<Record<LadaPackKind, LadaVariantTemplate>>((resolve, reject) => {
     loader.load(
       GLB_URL,

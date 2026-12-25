@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from './sharedGltfLoader';
 import type { AdditionalVehicleRig } from './buildAdditionalVehicles';
 
 const GLB_URL = `${import.meta.env.BASE_URL}models/Gaz_66_Optimized.glb`;
@@ -153,7 +153,7 @@ function loadGaz66Template(): Promise<Gaz66Template> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (templatePromise) return templatePromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   templatePromise = new Promise<Gaz66Template>((resolve, reject) => {
     loader.load(
       GLB_URL,

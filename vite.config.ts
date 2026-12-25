@@ -35,6 +35,7 @@ export default defineConfig(() => {
       },
     },
     build: {
+      emptyOutDir: true,
       target: 'es2020',
       cssCodeSplit: true,
       sourcemap: false,

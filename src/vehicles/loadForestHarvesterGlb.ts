@@ -1,10 +1,8 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { createSharedGltfLoader } from './sharedGltfLoader';
 import type { AdditionalVehicleRig } from './buildAdditionalVehicles';
 
 const GLB_URL = `${import.meta.env.BASE_URL}models/JohnDeere_Harvester_New.glb`;
-const DRACO_PATH = `${import.meta.env.BASE_URL}draco/`;
 
 const SCALE = 0.85;
 const WHEEL_RADIUS = 0.65;
@@ -21,11 +19,7 @@ function loadHarvesterTemplate(): Promise<HarvesterTemplate> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (templatePromise) return templatePromise;
 
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath(DRACO_PATH);
-
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(dracoLoader);
+  const loader = createSharedGltfLoader();
 
   templatePromise = new Promise<HarvesterTemplate>((resolve, reject) => {
     loader.load(

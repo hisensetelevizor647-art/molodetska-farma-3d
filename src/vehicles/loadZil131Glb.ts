@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from './sharedGltfLoader';
 import type { AdditionalVehicleRig } from './buildAdditionalVehicles';
 import { addSideBadgePair, makeCrispBadgeMaterial } from './wheelAndBadgeUtils';
 
@@ -220,7 +220,7 @@ function loadZil131Template(): Promise<Zil131Template> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (templatePromise) return templatePromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   templatePromise = new Promise<Zil131Template>((resolve, reject) => {
     loader.load(
       GLB_URL,

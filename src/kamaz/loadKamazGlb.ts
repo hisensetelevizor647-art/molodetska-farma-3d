@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from '../vehicles/sharedGltfLoader';
 import { KAMAZ_DEFAULT_COLORS } from '../game/config';
 import type { CargoType } from '../game/types';
 import type { NivaMaterials } from '../niva/materials';
@@ -195,7 +195,7 @@ function loadKamazTemplate(): Promise<KamazTemplate> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (templatePromise) return templatePromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   templatePromise = new Promise<KamazTemplate>((resolve, reject) => {
     loader.load(
       GLB_URL,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from '../vehicles/sharedGltfLoader';
 import type { NivaMaterials } from '../niva/materials';
 import type { TractorT25Rig } from './buildTractorAndImplements';
 
@@ -433,7 +433,7 @@ function loadT25Template(): Promise<T25GlbTemplate> {
   if (templatePromise) return templatePromise;
 
   templatePromise = new Promise<T25GlbTemplate>((resolve, reject) => {
-    const loader = new GLTFLoader();
+    const loader = createSharedGltfLoader();
     loader.load(
       GLB_URL,
       (gltf) => {

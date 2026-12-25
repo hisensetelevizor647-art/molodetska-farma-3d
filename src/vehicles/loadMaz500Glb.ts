@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from './sharedGltfLoader';
 import type { CargoType } from '../game/types';
 import type { AdditionalVehicleRig } from './buildAdditionalVehicles';
 
@@ -75,7 +75,7 @@ function loadMaz500Template(): Promise<Maz500Template> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (templatePromise) return templatePromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   templatePromise = new Promise<Maz500Template>((resolve, reject) => {
     loader.load(
       GLB_URL,

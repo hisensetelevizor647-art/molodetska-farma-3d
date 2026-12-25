@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from '../vehicles/sharedGltfLoader';
 
 const GLB_URL = `${import.meta.env.BASE_URL}models/Realistic_Wheat_Cluster.glb`;
 
@@ -64,7 +64,7 @@ function loadWheatClusterTemplate(): Promise<WheatClusterTemplate> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (templatePromise) return templatePromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   templatePromise = new Promise<WheatClusterTemplate>((resolve, reject) => {
     loader.load(
       GLB_URL,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from '../vehicles/sharedGltfLoader';
 
 const GLB_URL = `${import.meta.env.BASE_URL}models/Maple_Tree_Optimized.glb`;
 
@@ -26,7 +26,7 @@ function loadMapleTreeTemplate(): Promise<MapleTreeTemplate> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (templatePromise) return templatePromise;
 
-  const loader = new GLTFLoader();
+  const loader = createSharedGltfLoader();
   templatePromise = new Promise<MapleTreeTemplate>((resolve, reject) => {
     loader.load(
       GLB_URL,

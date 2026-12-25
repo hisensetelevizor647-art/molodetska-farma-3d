@@ -12,8 +12,11 @@ android {
         applicationId = "com.molodetskafarma.game"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.0.0"
+        versionCode = 6
+        versionName = "2.1.0"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
@@ -30,7 +33,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
@@ -43,8 +51,8 @@ android {
     }
 
     androidResources {
-        // Keep 3D models & WASM uncompressed inside the APK for zero-copy streaming!
-        noCompress += listOf("glb", "wasm", "png", "jpg", "webp")
+        // Draco GLBs, WebP textures & WASM are already compressed; keep zero-copy in APK.
+        noCompress += listOf("glb", "wasm", "webp")
     }
 
     compileOptions {

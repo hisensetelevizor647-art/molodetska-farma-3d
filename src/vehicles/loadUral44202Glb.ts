@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSharedGltfLoader } from './sharedGltfLoader';
 import type { CargoType } from '../game/types';
 import type { AdditionalVehicleRig } from './buildAdditionalVehicles';
 
@@ -141,7 +141,7 @@ function loadUralTemplate(): Promise<UralGlbTemplate> {
   if (templatePromise) return templatePromise;
 
   templatePromise = new Promise<UralGlbTemplate>((resolve, reject) => {
-    const loader = new GLTFLoader();
+    const loader = createSharedGltfLoader();
     loader.load(
       GLB_URL,
       (gltf) => {
