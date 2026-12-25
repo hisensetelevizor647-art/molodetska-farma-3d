@@ -4864,6 +4864,12 @@ export class FarmSceneManager {
     this.emitHud();
   }
 
+  public resetForSharedMultiplayerWorld(): void {
+    this.resetVehicles();
+    this.showBanner('Спільна мультиплеєр-карта: техніка на стартових позиціях');
+    this.emitHud();
+  }
+
   public setCraneInput(patch: { yaw?: number; boom?: number; stick?: number; action?: boolean; reset?: boolean }) {
     if (patch.yaw !== undefined) this.craneInput.yaw = Math.max(-1, Math.min(1, patch.yaw));
     if (patch.boom !== undefined) this.craneInput.boom = Math.max(-1, Math.min(1, patch.boom));

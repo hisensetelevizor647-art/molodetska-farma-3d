@@ -7,6 +7,7 @@ interface TitleOverlayProps {
   onSelectLanguage: (lang: LanguageId) => void;
   onStart: (startLocation: 'farm' | 'city') => void;
   onOpenSettings: () => void;
+  onOpenMultiplayer?: () => void;
 }
 
 const LANGUAGE_CHOICES: { id: LanguageId; flag: string; label: string }[] = [
@@ -15,7 +16,7 @@ const LANGUAGE_CHOICES: { id: LanguageId; flag: string; label: string }[] = [
   { id: 'sk', flag: '🇸🇰', label: 'Slovenčina' },
 ];
 
-export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettings }: TitleOverlayProps) {
+export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettings, onOpenMultiplayer }: TitleOverlayProps) {
   const t = TRANSLATIONS[language];
   const [startLocation, setStartLocation] = useState<'farm' | 'city'>('farm');
 
@@ -155,6 +156,21 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
             <span>{t.settings}</span>
           </button>
         </div>
+
+        {onOpenMultiplayer && (
+          <button
+            type="button"
+            data-title-multiplayer="true"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenMultiplayer();
+            }}
+            className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-4 py-2.5 font-display text-sm font-bold tracking-wide text-emerald-200 shadow-lg transition hover:border-emerald-300/70 hover:bg-emerald-500/30 active:scale-[0.99] [@media(max-height:500px)]:mt-1.5 [@media(max-height:500px)]:py-2 [@media(max-height:500px)]:text-xs"
+          >
+            <span>👥</span>
+            <span>Мультиплеєр (Спільна карта)</span>
+          </button>
+        )}
       </div>
 
       <div className="hidden text-center text-xs font-medium tracking-wide text-stone-100 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] sm:block [@media(max-height:500px)]:hidden">

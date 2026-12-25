@@ -35,6 +35,9 @@ const ElevatorsModal = lazy(() =>
 const ZooShopModal = lazy(() =>
   import('./components/ZooShopModal').then((m) => ({ default: m.ZooShopModal })),
 );
+const MultiplayerModal = lazy(() =>
+  import('./components/MultiplayerModal').then((m) => ({ default: m.MultiplayerModal })),
+);
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
@@ -277,6 +280,7 @@ export default function App() {
   const [zooOpen, setZooOpen] = useState(false);
   const [elevatorsOpen, setElevatorsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [titleMultiplayerOpen, setTitleMultiplayerOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
@@ -436,6 +440,7 @@ export default function App() {
           onSelectLanguage={handleSelectLanguage}
           onStart={(loc) => managerRef.current?.startGame(loc)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenMultiplayer={() => setTitleMultiplayerOpen(true)}
         />
       )}
 
@@ -524,6 +529,20 @@ export default function App() {
             }
             onSellAnimal={(animalId) => managerRef.current?.sellAnimal(animalId) ?? false}
             onTeleportToZoo={() => managerRef.current?.teleportToZooShop()}
+          />
+        )}
+
+        {hud.phase === 'title' && titleMultiplayerOpen && (
+          <MultiplayerModal
+            open={titleMultiplayerOpen}
+            onClose={() => setTitleMultiplayerOpen(false)}
+            currentTimeOfDay={hud.timeOfDay}
+            onRemoteTimeOfDayChange={(tod) => managerRef.current?.setTimeOfDay(tod)}
+            onEnterSharedMap={(_mode, _roomCode) => {
+              managerRef.current?.resetForSharedMultiplayerWorld();
+              setTitleMultiplayerOpen(false);
+              managerRef.current?.startGame('farm');
+            }}
           />
         )}
 

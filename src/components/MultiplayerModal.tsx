@@ -25,6 +25,7 @@ export interface MultiplayerModalProps {
   onClose: () => void;
   currentTimeOfDay?: TimeOfDayId;
   onRemoteTimeOfDayChange?: (timeOfDay: TimeOfDayId) => void;
+  onEnterSharedMap?: (mode: 'create' | 'join', roomCode: string) => void;
   client?: MultiplayerClient;
 }
 
@@ -51,6 +52,7 @@ export function MultiplayerModal({
   onClose,
   currentTimeOfDay = 'day',
   onRemoteTimeOfDayChange,
+  onEnterSharedMap,
   client = multiplayerClient,
 }: MultiplayerModalProps) {
   const { snapshot } = useMultiplayer(client);
@@ -232,11 +234,20 @@ export function MultiplayerModal({
                 <button
                   type="button"
                   disabled={snapshot.busy}
-                  onClick={() => void client.createRoom(currentTimeOfDay)}
+                  onClick={async () => {
+                    const room = await client.createRoom(currentTimeOfDay);
+                    if (room && onEnterSharedMap) {
+                      onEnterSharedMap('create', room.code);
+                    }
+                  }}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
                 >
                   <Plus className="h-4 w-4" />
-                  {snapshot.busy ? 'Створення...' : 'Створити кімнату'}
+                  {snapshot.busy
+                    ? 'Створення...'
+                    : onEnterSharedMap
+                      ? 'Створити нову карту'
+                      : 'Створити кімнату'}
                 </button>
 
                 <div className="flex gap-2">
@@ -244,9 +255,12 @@ export function MultiplayerModal({
                     type="text"
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 6))}
-                    onKeyDown={(e) => {
+                    onKeyDown={async (e) => {
                       if (e.key === 'Enter' && !snapshot.busy && joinCode.trim().length >= 6) {
-                        void client.joinRoom(joinCode);
+                        const room = await client.joinRoom(joinCode);
+                        if (room && onEnterSharedMap) {
+                          onEnterSharedMap('join', room.code);
+                        }
                       }
                     }}
                     placeholder="КОД КІМНАТИ"
@@ -255,10 +269,19 @@ export function MultiplayerModal({
                   <button
                     type="button"
                     disabled={snapshot.busy || joinCode.trim().length < 6}
-                    onClick={() => void client.joinRoom(joinCode)}
+                    onClick={async () => {
+                      const room = await client.joinRoom(joinCode);
+                      if (room && onEnterSharedMap) {
+                        onEnterSharedMap('join', room.code);
+                      }
+                    }}
                     className="shrink-0 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
                   >
-                    {snapshot.busy ? 'Підключення...' : 'Увійти'}
+                    {snapshot.busy
+                      ? 'Підключення...'
+                      : onEnterSharedMap
+                        ? 'Приєднатися до карти'
+                        : 'Увійти'}
                   </button>
                 </div>
               </div>

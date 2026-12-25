@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
 
 export const FIREBASE_ENV_KEYS = [
   'VITE_FIREBASE_API_KEY',
@@ -88,7 +88,13 @@ export function getFirestoreDb(): Firestore | null {
     return null;
   }
   if (!cachedDb) {
-    cachedDb = getFirestore(app);
+    try {
+      cachedDb = initializeFirestore(app, {
+        experimentalAutoDetectLongPolling: true,
+      });
+    } catch {
+      cachedDb = getFirestore(app);
+    }
   }
   return cachedDb;
 }

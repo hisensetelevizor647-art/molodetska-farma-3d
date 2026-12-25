@@ -129,6 +129,7 @@ export const QUICK_EMOJIS: readonly QuickEmojiOption[] = [
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const PLAYER_STALE_MS = 45_000;
+const ROOM_OP_TIMEOUT_MS = 18_000;
 
 export function generateRoomCode(length = 6): string {
   let code = '';
@@ -225,6 +226,12 @@ function errorMessage(err: unknown): string {
   }
   if (code === 'auth/operation-not-allowed') {
     return 'Цей спосіб входу вимкнено у Firebase Console.';
+  }
+  if (code === 'permission-denied') {
+    return 'Немає доступу до бази даних кімнат. Перевірте правила безпеки Firestore.';
+  }
+  if (code === 'unavailable') {
+    return 'Сервер бази даних тимчасово недоступний. Перевірте підключення до інтернету.';
   }
   if (err instanceof Error) {
     return err.message;
@@ -505,12 +512,12 @@ export class MultiplayerClient {
       };
       await withTimeout(
         setDoc(roomRef, roomData),
-        10_000,
+        ROOM_OP_TIMEOUT_MS,
         'Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.',
       );
       await withTimeout(
         this.registerPlayerInRoom(code, user, true),
-        10_000,
+        ROOM_OP_TIMEOUT_MS,
         'Не вдалося зареєструвати гравця у кімнаті.',
       );
       this.attachRoomListeners(code);
@@ -580,7 +587,7 @@ export class MultiplayerClient {
       const roomRef = doc(db, 'rooms', code);
       const snap = await withTimeout(
         getDoc(roomRef),
-        10_000,
+        ROOM_OP_TIMEOUT_MS,
         'Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.',
       );
       if (!snap.exists()) {
@@ -597,7 +604,7 @@ export class MultiplayerClient {
       };
       await withTimeout(
         this.registerPlayerInRoom(code, user, roomInfo.hostUid === user.uid),
-        10_000,
+        ROOM_OP_TIMEOUT_MS,
         'Не вдалося зареєструвати гравця у кімнаті.',
       );
       this.attachRoomListeners(code);
