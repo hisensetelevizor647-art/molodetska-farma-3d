@@ -938,9 +938,6 @@ export class FarmSceneManager {
       this.setPhase('title');
     }
 
-    if (!lightweightGl) {
-      this.renderer.compile(this.scene, this.camera);
-    }
     for (const ej of this.ejectedNpcPool) {
       ej.root.visible = false;
     }
@@ -990,8 +987,8 @@ export class FarmSceneManager {
       () => {
         try {
           const maybePromise: unknown = startGlbPreload({
-            gapMs: this.lowEndGl ? 240 : 50,
-            essentialOnly: this.lowEndGl,
+            gapMs: this.lowEndGl ? 240 : 120,
+            essentialOnly: true,
           });
           if (maybePromise && typeof (maybePromise as Promise<unknown>).catch === 'function') {
             (maybePromise as Promise<unknown>).catch((err) => {
@@ -1280,7 +1277,7 @@ export class FarmSceneManager {
     }
 
     const id = `traffic_${this.nextTrafficCounter++}`;
-    const hydrateNow = !this.lowEndGl;
+    const hydrateNow = false;
     const rigs = hydrateNow ? this.buildVehicleRig(spec.kind, spec.paintId, false) : {};
     // Disable expensive real-time shadow casting on ambient AI traffic (keeps shadows crisp on player & buildings while saving 4000+ shadow draw calls!)
     const trafficRoot =
@@ -2000,7 +1997,7 @@ export class FarmSceneManager {
         laneX = field.x - halfW + (laneIndex / Math.max(1, laneCount - 1)) * (halfW * 2);
       }
 
-      const hydrateNow = !this.lowEndGl;
+      const hydrateNow = false;
       const rigs = hydrateNow ? this.buildVehicleRig(sp.kind, sp.paintId, false) : {};
       if (hydrateNow && isCombineKind(sp.kind) && rigs.additionalRig?.hopperGrainMesh) {
         rigs.additionalRig.hopperGrainMesh.visible = true;
@@ -5906,7 +5903,7 @@ export class FarmSceneManager {
         continue;
       }
       if (!t.rigHydrated) {
-        if (hydratedTrafficThisFrame >= 1) continue;
+        if (hydratedTrafficThisFrame >= (this.lowEndGl ? 1 : 2)) continue;
         this.hydrateTrafficActorRig(t);
         hydratedTrafficThisFrame += 1;
       }
@@ -6075,7 +6072,7 @@ export class FarmSceneManager {
       }
 
       if (!w.rigHydrated) {
-        if (hydratedWorkerThisFrame >= 1) continue;
+        if (hydratedWorkerThisFrame >= (this.lowEndGl ? 1 : 2)) continue;
         this.hydrateFieldWorkerRig(w);
         hydratedWorkerThisFrame += 1;
       }
