@@ -1,0 +1,35 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid)",
+        "timeOfDay": {
+          ".write": "auth != null"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "vehicles": {
+          "$vehicleId": {
+            ".write": "auth != null && (!data.exists() || data.child('driverUid').val() == null || data.child('driverUid').val() === auth.uid)"
+          }
+        },
+        "world": {
+          "npcs": {
+            ".write": "auth != null && root.child('rooms').child($code).child('hostUid').val() === auth.uid"
+          }
+        },
+        "messages": {
+          "$msgId": {
+            ".write": "auth != null && !data.exists()"
+          }
+        }
+      }
+    }
+  }
+}

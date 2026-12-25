@@ -11,22 +11,22 @@ import {
   type User,
 } from 'firebase/auth';
 import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  limit,
-  onSnapshot,
-  orderBy,
+  get,
+  limitToLast,
+  onDisconnect,
+  onValue,
+  orderByChild,
+  push,
   query,
+  ref,
+  remove,
   runTransaction,
-  setDoc,
-  updateDoc,
+  set,
+  update,
   type Unsubscribe,
-} from 'firebase/firestore';
+} from 'firebase/database';
 import { useEffect, useState } from 'react';
-import { getFirebaseAuth, getFirestoreDb, isFirebaseConfigured } from './firebaseConfig';
+import { getFirebaseAuth, getRealtimeDb, isFirebaseConfigured } from './firebaseConfig';
 import type { TimeOfDayId } from './types';
 
 export interface MultiplayerUser {
@@ -465,7 +465,7 @@ export class MultiplayerClient {
     this.updateSnapshot({ busy: true, error: null });
     const code = generateRoomCode();
     const now = Date.now();
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
 
     if (!db || user.isMock) {
       const mockRoom: RoomInfo = {
@@ -502,7 +502,7 @@ export class MultiplayerClient {
     }
 
     try {
-      const roomRef = doc(db, 'rooms', code);
+      const roomRef = ref(db, `rooms/${code}`);
       const roomData: RoomInfo = {
         code,
         hostUid: user.uid,
@@ -511,7 +511,7 @@ export class MultiplayerClient {
         isMock: false,
       };
       await withTimeout(
-        setDoc(roomRef, roomData),
+        set(roomRef, roomData),
         ROOM_OP_TIMEOUT_MS,
         'Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.',
       );
@@ -546,7 +546,7 @@ export class MultiplayerClient {
     }
 
     this.updateSnapshot({ busy: true, error: null });
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     const now = Date.now();
 
     if (!db || user.isMock) {
@@ -584,9 +584,9 @@ export class MultiplayerClient {
     }
 
     try {
-      const roomRef = doc(db, 'rooms', code);
+      const roomRef = ref(db, `rooms/${code}`);
       const snap = await withTimeout(
-        getDoc(roomRef),
+        get(roomRef),
         ROOM_OP_TIMEOUT_MS,
         'Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.',
       );
@@ -594,7 +594,7 @@ export class MultiplayerClient {
         this.updateSnapshot({ busy: false, error: `Кімнату ${code} не знайдено.` });
         return null;
       }
-      const data = snap.data() as Partial<RoomInfo>;
+      const data = snap.val() as Partial<RoomInfo>;
       const roomInfo: RoomInfo = {
         code,
         hostUid: data.hostUid ?? user.uid,
@@ -631,9 +631,9 @@ export class MultiplayerClient {
       error: null,
     });
 
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (db && room && user && !room.isMock && !user.isMock) {
-      void deleteDoc(doc(db, 'rooms', room.code, 'players', user.uid)).catch(() => undefined);
+      void remove(ref(db, `rooms/${room.code}/players/${user.uid}`)).catch(() => undefined);
       void this.pushSystemMessage(room.code, `${user.displayName} покинув(ла) кімнату.`);
     }
   }
@@ -645,12 +645,12 @@ export class MultiplayerClient {
     }
     this.updateSnapshot({ room: { ...room, timeOfDay } });
 
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!db || room.isMock) {
       return;
     }
     try {
-      await updateDoc(doc(db, 'rooms', room.code), { timeOfDay });
+      await set(ref(db, `rooms/${room.code}/timeOfDay`), timeOfDay);
     } catch (err) {
       this.updateSnapshot({ error: errorMessage(err) });
     }
@@ -666,7 +666,7 @@ export class MultiplayerClient {
       return true;
     }
 
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     const now = Date.now();
     if (!db || room.isMock || user.isMock) {
       const existing = vehicles[vehicleId];
@@ -691,35 +691,25 @@ export class MultiplayerClient {
       return true;
     }
 
-    const vehicleRef = doc(db, 'rooms', room.code, 'vehicles', vehicleId);
+    const vehicleRef = ref(db, `rooms/${room.code}/vehicles/${vehicleId}`);
     try {
-      return await runTransaction(db, async (tx) => {
-        const snap = await tx.get(vehicleRef);
-        if (snap.exists()) {
-          const data = snap.data() as Partial<SyncedVehicleState>;
-          if (data.driverUid && data.driverUid !== user.uid) {
-            return false;
-          }
-          tx.update(vehicleRef, {
-            driverUid: user.uid,
-            driverName: user.displayName,
-            updatedAt: now,
-          });
-          return true;
+      const result = await runTransaction(vehicleRef, (current: Partial<SyncedVehicleState> | null) => {
+        if (current && current.driverUid && current.driverUid !== user.uid) {
+          return undefined;
         }
-        tx.set(vehicleRef, {
+        return {
           vehicleId,
-          x: 0,
-          y: 0,
-          z: 0,
-          yaw: 0,
-          speed: 0,
+          x: current?.x ?? 0,
+          y: current?.y ?? 0,
+          z: current?.z ?? 0,
+          yaw: current?.yaw ?? 0,
+          speed: current?.speed ?? 0,
           driverUid: user.uid,
           driverName: user.displayName,
           updatedAt: now,
-        } satisfies SyncedVehicleState);
-        return true;
+        } satisfies SyncedVehicleState;
       });
+      return result.committed;
     } catch (err) {
       this.updateSnapshot({ error: errorMessage(err) });
       return false;
@@ -733,7 +723,7 @@ export class MultiplayerClient {
     }
 
     const existing = vehicles[vehicleId];
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!db || room.isMock || user.isMock) {
       if (existing && (!existing.driverUid || existing.driverUid === user.uid)) {
         this.updateSnapshot({
@@ -751,21 +741,20 @@ export class MultiplayerClient {
       return;
     }
 
-    const vehicleRef = doc(db, 'rooms', room.code, 'vehicles', vehicleId);
+    const vehicleRef = ref(db, `rooms/${room.code}/vehicles/${vehicleId}`);
     try {
-      await runTransaction(db, async (tx) => {
-        const snap = await tx.get(vehicleRef);
-        if (!snap.exists()) {
-          return;
-        }
-        const data = snap.data() as Partial<SyncedVehicleState>;
-        if (data.driverUid === user.uid) {
-          tx.update(vehicleRef, {
+      await runTransaction(vehicleRef, (current: Partial<SyncedVehicleState> | null) => {
+        if (!current) return current;
+        if (current.driverUid === user.uid) {
+          return {
+            ...current,
             driverUid: null,
             driverName: null,
+            speed: 0,
             updatedAt: Date.now(),
-          });
+          };
         }
+        return current;
       });
     } catch {
       // Ignore transient release errors
@@ -785,7 +774,7 @@ export class MultiplayerClient {
     }
 
     const now = Date.now();
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!db || room.isMock || user.isMock) {
       const players = this.snapshot.players.map((p) =>
         p.uid === user.uid
@@ -805,22 +794,18 @@ export class MultiplayerClient {
     }
 
     try {
-      await setDoc(
-        doc(db, 'rooms', room.code, 'players', user.uid),
-        {
-          uid: user.uid,
-          name: user.displayName,
-          photoURL: user.photoURL,
-          x: state.x,
-          y: state.y ?? 0,
-          z: state.z,
-          yaw: state.yaw ?? 0,
-          vehicleId: state.vehicleId,
-          lastSeen: now,
-          isHost: room.hostUid === user.uid,
-        } satisfies RemotePlayer,
-        { merge: true },
-      );
+      await update(ref(db, `rooms/${room.code}/players/${user.uid}`), {
+        uid: user.uid,
+        name: user.displayName,
+        photoURL: user.photoURL,
+        x: state.x,
+        y: state.y ?? 0,
+        z: state.z,
+        yaw: state.yaw ?? 0,
+        vehicleId: state.vehicleId,
+        lastSeen: now,
+        isHost: room.hostUid === user.uid,
+      } satisfies RemotePlayer);
     } catch {
       // Throttle/ignore silent sync failures
     }
@@ -852,7 +837,7 @@ export class MultiplayerClient {
       updatedAt: now,
     };
 
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!db || room.isMock || user.isMock) {
       this.updateSnapshot({
         vehicles: { ...vehicles, [state.vehicleId]: payload },
@@ -861,9 +846,7 @@ export class MultiplayerClient {
     }
 
     try {
-      await setDoc(doc(db, 'rooms', room.code, 'vehicles', state.vehicleId), payload, {
-        merge: true,
-      });
+      await update(ref(db, `rooms/${room.code}/vehicles/${state.vehicleId}`), payload);
     } catch {
       // Ignore transient sync errors
     }
@@ -877,12 +860,12 @@ export class MultiplayerClient {
     if (!room || !user || room.hostUid !== user.uid) {
       return;
     }
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!db || room.isMock || user.isMock) {
       return;
     }
     try {
-      await setDoc(doc(db, 'rooms', room.code, 'world', 'npcs'), {
+      await set(ref(db, `rooms/${room.code}/world/npcs`), {
         hostUid: user.uid,
         traffic: traffic.slice(0, 80),
         workers: workers.slice(0, 40),
@@ -925,7 +908,7 @@ export class MultiplayerClient {
       return;
     }
 
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!room || !db || room.isMock || user.isMock) {
       const msg = this.createLocalMessage(kind, text, emoji, user);
       this.updateSnapshot({ messages: [...this.snapshot.messages.slice(-79), msg] });
@@ -933,7 +916,7 @@ export class MultiplayerClient {
     }
 
     try {
-      await addDoc(collection(db, 'rooms', room.code, 'messages'), {
+      await push(ref(db, `rooms/${room.code}/messages`), {
         senderUid: user.uid,
         senderName: user.displayName,
         senderPhoto: user.photoURL,
@@ -967,12 +950,12 @@ export class MultiplayerClient {
   }
 
   private async pushSystemMessage(roomCode: string, text: string): Promise<void> {
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!db) {
       return;
     }
     try {
-      await addDoc(collection(db, 'rooms', roomCode, 'messages'), {
+      await push(ref(db, `rooms/${roomCode}/messages`), {
         senderUid: 'system',
         senderName: 'Система',
         senderPhoto: null,
@@ -991,7 +974,7 @@ export class MultiplayerClient {
     user: MultiplayerUser,
     isHost: boolean,
   ): Promise<void> {
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!db) {
       return;
     }
@@ -1007,21 +990,23 @@ export class MultiplayerClient {
       lastSeen: Date.now(),
       isHost,
     };
-    await setDoc(doc(db, 'rooms', roomCode, 'players', user.uid), player, { merge: true });
+    const playerRef = ref(db, `rooms/${roomCode}/players/${user.uid}`);
+    await set(playerRef, player);
+    void onDisconnect(playerRef).remove().catch(() => undefined);
   }
 
   private attachRoomListeners(roomCode: string): void {
     this.detachRoomListeners();
-    const db = getFirestoreDb();
+    const db = getRealtimeDb();
     if (!db) {
       return;
     }
 
-    this.unsubRoom = onSnapshot(doc(db, 'rooms', roomCode), (snap) => {
+    this.unsubRoom = onValue(ref(db, `rooms/${roomCode}`), (snap) => {
       if (!snap.exists()) {
         return;
       }
-      const data = snap.data() as Partial<RoomInfo>;
+      const data = snap.val() as Partial<RoomInfo>;
       const current = this.snapshot.room;
       if (!current) {
         return;
@@ -1035,55 +1020,61 @@ export class MultiplayerClient {
       });
     });
 
-    this.unsubPlayers = onSnapshot(collection(db, 'rooms', roomCode, 'players'), (snap) => {
+    this.unsubPlayers = onValue(ref(db, `rooms/${roomCode}/players`), (snap) => {
       const now = Date.now();
       const players: RemotePlayer[] = [];
-      snap.forEach((docSnap) => {
-        const data = docSnap.data() as Partial<RemotePlayer>;
-        const lastSeen = data.lastSeen ?? now;
-        if (now - lastSeen <= PLAYER_STALE_MS || docSnap.id === this.snapshot.user?.uid) {
-          players.push({
-            uid: docSnap.id,
-            name: data.name ?? 'Фермер',
-            photoURL: data.photoURL ?? null,
+      const raw = snap.val() as Record<string, Partial<RemotePlayer>> | null;
+      if (raw) {
+        for (const [uid, data] of Object.entries(raw)) {
+          if (!data) continue;
+          const lastSeen = data.lastSeen ?? now;
+          if (now - lastSeen <= PLAYER_STALE_MS || uid === this.snapshot.user?.uid) {
+            players.push({
+              uid,
+              name: data.name ?? 'Фермер',
+              photoURL: data.photoURL ?? null,
+              x: data.x ?? 0,
+              y: data.y ?? 0,
+              z: data.z ?? 0,
+              yaw: data.yaw ?? 0,
+              vehicleId: data.vehicleId ?? null,
+              lastSeen,
+              isHost: Boolean(data.isHost),
+            });
+          }
+        }
+      }
+      this.updateSnapshot({ players });
+    });
+
+    this.unsubVehicles = onValue(ref(db, `rooms/${roomCode}/vehicles`), (snap) => {
+      const vehicles: Record<string, SyncedVehicleState> = {};
+      const raw = snap.val() as Record<string, Partial<SyncedVehicleState>> | null;
+      if (raw) {
+        for (const [vid, data] of Object.entries(raw)) {
+          if (!data) continue;
+          vehicles[vid] = {
+            vehicleId: vid,
             x: data.x ?? 0,
             y: data.y ?? 0,
             z: data.z ?? 0,
             yaw: data.yaw ?? 0,
-            vehicleId: data.vehicleId ?? null,
-            lastSeen,
-            isHost: Boolean(data.isHost),
-          });
+            speed: data.speed ?? 0,
+            driverUid: data.driverUid ?? null,
+            driverName: data.driverName ?? null,
+            updatedAt: data.updatedAt ?? Date.now(),
+          };
         }
-      });
-      this.updateSnapshot({ players });
-    });
-
-    this.unsubVehicles = onSnapshot(collection(db, 'rooms', roomCode, 'vehicles'), (snap) => {
-      const vehicles: Record<string, SyncedVehicleState> = {};
-      snap.forEach((docSnap) => {
-        const data = docSnap.data() as Partial<SyncedVehicleState>;
-        vehicles[docSnap.id] = {
-          vehicleId: docSnap.id,
-          x: data.x ?? 0,
-          y: data.y ?? 0,
-          z: data.z ?? 0,
-          yaw: data.yaw ?? 0,
-          speed: data.speed ?? 0,
-          driverUid: data.driverUid ?? null,
-          driverName: data.driverName ?? null,
-          updatedAt: data.updatedAt ?? Date.now(),
-        };
-      });
+      }
       this.updateSnapshot({ vehicles });
     });
 
-    this.unsubNpcs = onSnapshot(doc(db, 'rooms', roomCode, 'world', 'npcs'), (snap) => {
+    this.unsubNpcs = onValue(ref(db, `rooms/${roomCode}/world/npcs`), (snap) => {
       if (!snap.exists()) {
         this.updateSnapshot({ npcWorld: null });
         return;
       }
-      const data = snap.data() as Partial<NpcWorldState>;
+      const data = snap.val() as Partial<NpcWorldState>;
       this.updateSnapshot({
         npcWorld: {
           hostUid: data.hostUid ?? '',
@@ -1095,26 +1086,29 @@ export class MultiplayerClient {
     });
 
     const messagesQuery = query(
-      collection(db, 'rooms', roomCode, 'messages'),
-      orderBy('createdAt', 'desc'),
-      limit(60),
+      ref(db, `rooms/${roomCode}/messages`),
+      orderByChild('createdAt'),
+      limitToLast(60),
     );
-    this.unsubMessages = onSnapshot(messagesQuery, (snap) => {
+    this.unsubMessages = onValue(messagesQuery, (snap) => {
       const messages: ChatMessage[] = [];
-      snap.forEach((docSnap) => {
-        const data = docSnap.data() as Partial<ChatMessage>;
-        messages.push({
-          id: docSnap.id,
-          senderUid: data.senderUid ?? 'system',
-          senderName: data.senderName ?? 'Фермер',
-          senderPhoto: data.senderPhoto ?? null,
-          text: data.text ?? '',
-          emoji: data.emoji ?? null,
-          kind: data.kind ?? 'text',
-          createdAt: data.createdAt ?? Date.now(),
-        });
-      });
-      messages.reverse();
+      const raw = snap.val() as Record<string, Partial<ChatMessage>> | null;
+      if (raw) {
+        for (const [msgId, data] of Object.entries(raw)) {
+          if (!data) continue;
+          messages.push({
+            id: msgId,
+            senderUid: data.senderUid ?? 'system',
+            senderName: data.senderName ?? 'Фермер',
+            senderPhoto: data.senderPhoto ?? null,
+            text: data.text ?? '',
+            emoji: data.emoji ?? null,
+            kind: data.kind ?? 'text',
+            createdAt: data.createdAt ?? Date.now(),
+          });
+        }
+        messages.sort((a, b) => a.createdAt - b.createdAt);
+      }
       this.updateSnapshot({ messages });
     });
 
@@ -1123,11 +1117,9 @@ export class MultiplayerClient {
       if (!room || !user || room.isMock || user.isMock) {
         return;
       }
-      void setDoc(
-        doc(db, 'rooms', room.code, 'players', user.uid),
-        { lastSeen: Date.now() },
-        { merge: true },
-      ).catch(() => undefined);
+      void update(ref(db, `rooms/${room.code}/players/${user.uid}`), {
+        lastSeen: Date.now(),
+      }).catch(() => undefined);
     }, HEARTBEAT_INTERVAL_MS);
   }
 

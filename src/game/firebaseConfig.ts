@@ -1,5 +1,6 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
+import { getDatabase, type Database } from 'firebase/database';
 import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
 
 export const FIREBASE_ENV_KEYS = [
@@ -12,6 +13,7 @@ export const FIREBASE_ENV_KEYS = [
 export interface FirebaseEnvConfig {
   apiKey: string;
   authDomain: string;
+  databaseURL: string;
   projectId: string;
   storageBucket?: string;
   messagingSenderId?: string;
@@ -40,11 +42,16 @@ export function getFirebaseConfig(): FirebaseEnvConfig | null {
   const storageBucket = readEnv('VITE_FIREBASE_STORAGE_BUCKET');
   const messagingSenderId = readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID');
   const measurementId = readEnv('VITE_FIREBASE_MEASUREMENT_ID');
+  const projectId = readEnv('VITE_FIREBASE_PROJECT_ID');
+  const databaseURL =
+    readEnv('VITE_FIREBASE_DATABASE_URL') ||
+    `https://${projectId}-default-rtdb.europe-west1.firebasedatabase.app`;
 
   return {
     apiKey: readEnv('VITE_FIREBASE_API_KEY'),
     authDomain: readEnv('VITE_FIREBASE_AUTH_DOMAIN'),
-    projectId: readEnv('VITE_FIREBASE_PROJECT_ID'),
+    databaseURL,
+    projectId,
     appId: readEnv('VITE_FIREBASE_APP_ID'),
     ...(storageBucket ? { storageBucket } : {}),
     ...(messagingSenderId ? { messagingSenderId } : {}),
@@ -55,6 +62,7 @@ export function getFirebaseConfig(): FirebaseEnvConfig | null {
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
+let cachedRtdb: Database | null = null;
 
 export function getFirebaseApp(): FirebaseApp | null {
   if (!isFirebaseConfigured()) {
@@ -97,4 +105,16 @@ export function getFirestoreDb(): Firestore | null {
     }
   }
   return cachedDb;
+}
+
+export function getRealtimeDb(): Database | null {
+  const app = getFirebaseApp();
+  const config = getFirebaseConfig();
+  if (!app || !config) {
+    return null;
+  }
+  if (!cachedRtdb) {
+    cachedRtdb = getDatabase(app, config.databaseURL);
+  }
+  return cachedRtdb;
 }
