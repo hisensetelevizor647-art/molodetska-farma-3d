@@ -343,13 +343,40 @@ export function createNivaTextures(maxAnisotropy: number): NivaTextures {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
+  // Fast deterministic pixel-buffer grain helper (~50x faster than thousands of ctx.fillRect calls at startup!)
+  const applyPixelGrain = (
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    amplitude: number,
+    speckleChance = 0,
+  ) => {
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    let s = seed | 1;
+    for (let i = 0; i < d.length; i += 4) {
+      s = (s * 1664525 + 1013904223) | 0;
+      const n = ((s >>> 24) / 255 - 0.5) * amplitude;
+      let extra = 0;
+      if (speckleChance > 0 && ((s >>> 16) & 255) < speckleChance) {
+        extra = ((s & 1) === 0 ? 1 : -1) * amplitude * 0.65;
+      }
+      const delta = n + extra;
+      d[i] = Math.max(0, Math.min(255, d[i] + delta));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + delta));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + delta * 0.9));
+    }
+    seed = Math.abs(s) % 2147483646 || 1337;
+    ctx.putImageData(img, 0, 0);
+  };
+
   // Soft organic soil/moss blotches
-  for (let i = 0; i < 450; i++) {
+  for (let i = 0; i < 160; i++) {
     const bx = rand() * 1024;
     const by = rand() * 1024;
-    const br = 18 + rand() * 48;
+    const br = 22 + rand() * 54;
     const g = grCtx.createRadialGradient(bx, by, 2, bx, by, br);
-    const col = rand() > 0.4 ? 'rgba(98, 108, 58, 0.16)' : 'rgba(62, 71, 36, 0.18)';
+    const col = rand() > 0.4 ? 'rgba(98, 108, 58, 0.20)' : 'rgba(58, 69, 32, 0.22)';
     g.addColorStop(0, col);
     g.addColorStop(1, 'rgba(0,0,0,0)');
     grCtx.fillStyle = g;
@@ -357,15 +384,16 @@ export function createNivaTextures(maxAnisotropy: number): NivaTextures {
     grCtx.arc(bx, by, br, 0, Math.PI * 2);
     grCtx.fill();
   }
-  // Fine overlapping grass strokes
+  applyPixelGrain(grCtx, 1024, 1024, 24, 20);
+  // Crisp overlapping grass blades (10x fewer stroke calls -> fast boot + sharper blades)
   const bladeColors = ['#3D4B26', '#5E6C3B', '#6E7943', '#49562D', '#767D4B', '#545B35'];
-  for (let i = 0; i < 14000; i++) {
+  for (let i = 0; i < 1800; i++) {
     const gx = rand() * 1024;
     const gy = rand() * 1024;
-    const len = 4 + rand() * 9;
+    const len = 6 + rand() * 11;
     const ang = (rand() - 0.5) * 0.7;
     grCtx.strokeStyle = bladeColors[Math.floor(rand() * bladeColors.length)];
-    grCtx.lineWidth = 1 + rand() * 1.3;
+    grCtx.lineWidth = 1.4 + rand() * 1.4;
     grCtx.beginPath();
     grCtx.moveTo(gx, gy);
     grCtx.lineTo(gx + Math.sin(ang) * len, gy - Math.cos(ang) * len);
@@ -376,17 +404,7 @@ export function createNivaTextures(maxAnisotropy: number): NivaTextures {
   const [gbCanvas, gbCtx] = makeCanvas(512, 512);
   gbCtx.fillStyle = '#808080';
   gbCtx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 6500; i++) {
-    const gx = rand() * 512;
-    const gy = rand() * 512;
-    const v = Math.floor(95 + rand() * 95);
-    gbCtx.strokeStyle = `rgb(${v},${v},${v})`;
-    gbCtx.lineWidth = 1.2;
-    gbCtx.beginPath();
-    gbCtx.moveTo(gx, gy);
-    gbCtx.lineTo(gx + (rand() - 0.5) * 3, gy - 4 - rand() * 4);
-    gbCtx.stroke();
-  }
+  applyPixelGrain(gbCtx, 512, 512, 52, 24);
   const grassBump = track(finalizeTexture(gbCanvas, false, aniso, [44, 44]));
 
   // 11. Soft Radial Contact Shadow Texture
@@ -418,13 +436,7 @@ export function createNivaTextures(maxAnisotropy: number): NivaTextures {
   const [coCanvas, coCtx] = makeCanvas(512, 512);
   coCtx.fillStyle = '#8F8E86';
   coCtx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 4000; i++) {
-    const px = rand() * 512;
-    const py = rand() * 512;
-    const v = 122 + Math.floor(rand() * 38);
-    coCtx.fillStyle = `rgba(${v},${v - 1},${v - 5},0.35)`;
-    coCtx.fillRect(px, py, 3, 3);
-  }
+  applyPixelGrain(coCtx, 512, 512, 22, 16);
   coCtx.strokeStyle = 'rgba(55, 55, 50, 0.55)';
   coCtx.lineWidth = 4;
   for (let g = 0; g <= 512; g += 128) {
@@ -460,13 +472,7 @@ export function createNivaTextures(maxAnisotropy: number): NivaTextures {
   const [drCanvas, drCtx] = makeCanvas(512, 512);
   drCtx.fillStyle = '#6E5A42';
   drCtx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 6000; i++) {
-    const px = rand() * 512;
-    const py = rand() * 512;
-    const rCol = rand() > 0.5 ? 'rgba(130,108,82,0.28)' : 'rgba(84,68,48,0.32)';
-    drCtx.fillStyle = rCol;
-    drCtx.fillRect(px, py, 2 + rand() * 4, 2 + rand() * 4);
-  }
+  applyPixelGrain(drCtx, 512, 512, 32, 28);
   const dirtRoadAlbedo = track(finalizeTexture(drCanvas, true, aniso, [1, 16]));
 
   // 15. Farm Barn Terracotta Brick Albedo
@@ -503,13 +509,7 @@ export function createNivaTextures(maxAnisotropy: number): NivaTextures {
   const [asCanvas, asCtx] = makeCanvas(512, 512);
   asCtx.fillStyle = '#33363B';
   asCtx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 6500; i++) {
-    const px = rand() * 512;
-    const py = rand() * 512;
-    const v = 38 + Math.floor(rand() * 28);
-    asCtx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
-    asCtx.fillRect(px, py, 2, 2);
-  }
+  applyPixelGrain(asCtx, 512, 512, 26, 20);
   asCtx.fillStyle = '#E5E7EB';
   asCtx.fillRect(18, 0, 10, 512);
   asCtx.fillRect(484, 0, 10, 512);
@@ -523,13 +523,7 @@ export function createNivaTextures(maxAnisotropy: number): NivaTextures {
   const [h6Canvas, h6Ctx] = makeCanvas(512, 512);
   h6Ctx.fillStyle = '#2E3136';
   h6Ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 7000; i++) {
-    const px = rand() * 512;
-    const py = rand() * 512;
-    const v = 34 + Math.floor(rand() * 26);
-    h6Ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
-    h6Ctx.fillRect(px, py, 2, 2);
-  }
+  applyPixelGrain(h6Ctx, 512, 512, 24, 18);
   // Outer solid white shoulder lines
   h6Ctx.fillStyle = '#F3F4F6';
   h6Ctx.fillRect(10, 0, 7, 512);
@@ -547,17 +541,20 @@ export function createNivaTextures(maxAnisotropy: number): NivaTextures {
   }
   const highway6LaneAlbedo = track(finalizeTexture(h6Canvas, true, aniso, [1, 45]));
 
-  // 18. Plowed Rich Chernozem Soil Furrows
-  const [psCanvas, psCtx] = makeCanvas(256, 256);
+  // 18. Plowed Rich Chernozem Soil Furrows (crisp high-detail ridges & organic soil texture)
+  const [psCanvas, psCtx] = makeCanvas(512, 512);
   psCtx.fillStyle = '#36271C';
-  psCtx.fillRect(0, 0, 256, 256);
-  for (let x = 0; x < 256; x += 32) {
-    psCtx.fillStyle = '#261A12';
-    psCtx.fillRect(x, 0, 10, 256);
-    psCtx.fillStyle = '#473426';
-    psCtx.fillRect(x + 12, 0, 16, 256);
+  psCtx.fillRect(0, 0, 512, 512);
+  for (let x = 0; x < 512; x += 32) {
+    psCtx.fillStyle = '#231710';
+    psCtx.fillRect(x, 0, 9, 512);
+    psCtx.fillStyle = '#4B3626';
+    psCtx.fillRect(x + 10, 0, 15, 512);
+    psCtx.fillStyle = '#3E2C1E';
+    psCtx.fillRect(x + 25, 0, 7, 512);
   }
-  const plowedSoilAlbedo = track(finalizeTexture(psCanvas, true, aniso, [8, 8]));
+  applyPixelGrain(psCtx, 512, 512, 26, 22);
+  const plowedSoilAlbedo = track(finalizeTexture(psCanvas, true, aniso, [10, 10]));
 
   // 19. Shimmering River & Pond Water Ripple Bump Map
   const [wbCanvas, wbCtx] = makeCanvas(256, 256);

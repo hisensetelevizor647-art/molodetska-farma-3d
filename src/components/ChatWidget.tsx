@@ -91,12 +91,14 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
   const canSend = Boolean(snapshot.user);
 
   return (
-    <div className={`fixed bottom-4 left-4 z-40 flex flex-col items-start gap-2 ${className}`}>
+    <div
+      className={`pointer-events-auto fixed bottom-36 right-3 z-40 flex flex-col items-end gap-2 md:bottom-4 md:left-4 md:right-auto md:items-start ${className}`}
+    >
       {toast && !open && (
         <button
           type="button"
           onClick={handleToggle}
-          className="max-w-xs rounded-2xl border border-emerald-400/35 bg-slate-900/90 px-3.5 py-2 text-left text-xs text-white shadow-xl backdrop-blur-md transition hover:bg-slate-800/95"
+          className="max-w-xs rounded-2xl border border-emerald-400/45 bg-slate-900/95 px-3.5 py-2 text-left text-xs text-white shadow-xl transition hover:bg-slate-800"
         >
           <span className="font-semibold text-emerald-300">{toast.senderName}: </span>
           {toast.kind === 'emoji' && toast.emoji ? (
@@ -110,7 +112,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
       )}
 
       {open && (
-        <div className="flex h-80 w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-900/92 text-white shadow-2xl backdrop-blur-md">
+        <div className="flex h-60 max-h-[58dvh] w-72 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/20 bg-slate-900/96 text-white shadow-2xl sm:h-80 sm:w-80">
           <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
             <div className="flex items-center gap-2">
               <MessageCircle className="h-4 w-4 text-emerald-300" />

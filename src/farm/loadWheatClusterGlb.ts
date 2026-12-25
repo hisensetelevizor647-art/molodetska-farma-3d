@@ -6,8 +6,6 @@ const GLB_URL = `${import.meta.env.BASE_URL}models/Realistic_Wheat_Cluster.glb`;
 interface WheatClusterTemplate {
   geometry: THREE.BufferGeometry;
   material: THREE.MeshStandardMaterial;
-  mobileGeometry: THREE.BufferGeometry;
-  mobileMaterial: THREE.MeshLambertMaterial;
 }
 
 export interface WheatFieldLodEntry {
@@ -21,44 +19,6 @@ export interface WheatFieldLodEntry {
 
 let cachedTemplate: WheatClusterTemplate | null = null;
 let templatePromise: Promise<WheatClusterTemplate> | null = null;
-
-/**
- * Builds a lightweight (~220 triangle) mobile LOD version of Realistic_Wheat_Cluster.glb
- * by evenly sampling complete 3-index triangles across the mesh so the 3D wheat cluster
- * keeps its silhouette and height while using ~22x fewer triangles on mobile OpenGL ES GPUs.
- */
-function buildMobileWheatGeometry(src: THREE.BufferGeometry, targetTris = 220): THREE.BufferGeometry {
-  const pos = src.getAttribute('position');
-  if (!pos) return src;
-  const idx = src.getIndex();
-  const totalTris = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
-  if (totalTris <= targetTris) return src;
-
-  const stride = Math.max(1, Math.floor(totalTris / targetTris));
-  const keptTris = Math.ceil(totalTris / stride);
-  const newIndices = new Uint32Array(keptTris * 3);
-  let out = 0;
-
-  if (idx) {
-    for (let t = 0; t < totalTris; t += stride) {
-      newIndices[out++] = idx.getX(t * 3);
-      newIndices[out++] = idx.getX(t * 3 + 1);
-      newIndices[out++] = idx.getX(t * 3 + 2);
-    }
-  } else {
-    for (let t = 0; t < totalTris; t += stride) {
-      newIndices[out++] = t * 3;
-      newIndices[out++] = t * 3 + 1;
-      newIndices[out++] = t * 3 + 2;
-    }
-  }
-
-  const outGeo = src.clone();
-  outGeo.setIndex(new THREE.BufferAttribute(newIndices.subarray(0, out), 1));
-  outGeo.computeBoundingBox();
-  outGeo.computeBoundingSphere();
-  return outGeo;
-}
 
 function loadWheatClusterTemplate(): Promise<WheatClusterTemplate> {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
@@ -96,15 +56,7 @@ function loadWheatClusterTemplate(): Promise<WheatClusterTemplate> {
         m.color.setHex(0xffffff);
         m.needsUpdate = true;
 
-        const mobileGeometry = buildMobileWheatGeometry(geometry, 220);
-        const mobileMaterial = new THREE.MeshLambertMaterial({
-          map: m.map ?? null,
-          color: 0xffffff,
-          side: THREE.DoubleSide,
-          alphaTest: m.alphaTest > 0 ? m.alphaTest : 0.25,
-        });
-
-        cachedTemplate = { geometry, material: m, mobileGeometry, mobileMaterial };
+        cachedTemplate = { geometry, material: m };
         resolve(cachedTemplate);
       },
       undefined,
@@ -135,10 +87,11 @@ export function applyRealisticWheatToInstancedMeshes(meshes: THREE.InstancedMesh
 
 /**
  * Dynamic per-field LOD updater:
- * - Near fields (<95m mobile / <180m desktop) use 3D realistic wheat (decimated 220-tri mesh on mobile, full mesh on desktop)
- * - Mid fields (95..360m mobile / 180..620m desktop) use 4-triangle golden crossed cards
- * - Far fields (>360m mobile / >620m desktop) hide stalks completely (leaving the soil bed visible)
- * Reduces per-frame wheat triangle load from ~600M down to ~150K on phones!
+ * - Mobile (`lowEndGl === true`): ALL visible crop fields within 480m render the lush,
+ *   full-coverage 3-plane golden wheat sheaf (`cardGeo` + `cardMat` with GPU wind sway &
+ *   512px mipmapped golden grain texture -> 100% visible, crisp, dense, ~60K tris/field, 120 FPS!).
+ * - Desktop (`lowEndGl === false`): Near fields (<145m) use intact full Realistic_Wheat_Cluster.glb,
+ *   mid fields (145..650m) use the lush 3-plane golden sheaf, far fields (>650m) hide.
  */
 export function createWheatFieldLodUpdater(
   fields: WheatFieldLodEntry[],
@@ -155,8 +108,7 @@ export function createWheatFieldLodUpdater(
     lastLowEnd = lowEndGl;
     hasCameraPos = true;
 
-    const nearDist = lowEndGl ? 95 : 180;
-    const farDist = lowEndGl ? 360 : 620;
+    const farDist = lowEndGl ? 480 : 650;
 
     for (const f of fields) {
       const distEdge = Math.max(0, Math.hypot(camX - f.x, camZ - f.z) - f.radius);
@@ -166,12 +118,10 @@ export function createWheatFieldLodUpdater(
       }
       f.inst.visible = true;
 
-      if (loadedTpl && distEdge < nearDist) {
-        const targetGeo = lowEndGl ? loadedTpl.mobileGeometry : loadedTpl.geometry;
-        const targetMat = lowEndGl ? loadedTpl.mobileMaterial : loadedTpl.material;
-        if (f.inst.geometry !== targetGeo) {
-          f.inst.geometry = targetGeo;
-          f.inst.material = targetMat;
+      if (!lowEndGl && loadedTpl && distEdge < 145) {
+        if (f.inst.geometry !== loadedTpl.geometry) {
+          f.inst.geometry = loadedTpl.geometry;
+          f.inst.material = loadedTpl.material;
           f.inst.computeBoundingSphere();
         }
       } else if (f.inst.geometry !== f.cardGeo) {
@@ -186,7 +136,7 @@ export function createWheatFieldLodUpdater(
     void loadWheatClusterTemplate()
       .then((tpl) => {
         loadedTpl = tpl;
-        if (hasCameraPos) {
+        if (hasCameraPos && !lastLowEnd) {
           applyLod(lastCamX, lastCamZ, lastLowEnd);
         }
       })

@@ -1973,7 +1973,7 @@ export function FarmHud({
 
       {/* FORESTRY CRANE MANIPULATOR BUTTON & TOGGLEABLE 2D JOYSTICK (MOBILE ONLY) */}
       {!isOnFoot && isTouchDevice && isForestryMachine && onCraneInput && (
-        <div className="pointer-events-auto fixed bottom-24 right-3 z-20 flex flex-col items-end gap-2">
+        <div className="pointer-events-auto fixed bottom-36 right-20 z-20 flex flex-col items-end gap-2">
           {cranePadOpen && (
             <div className="flex flex-col items-center gap-2 rounded-2xl border border-amber-400/50 bg-[#141310]/94 p-3 shadow-2xl">
               <div
@@ -3303,7 +3303,7 @@ export function FarmHud({
           </div>
         </div>
       )}
-      <ChatWidget className="pointer-events-auto bottom-44 md:bottom-4" />
+      <ChatWidget />
       <MultiplayerModal
         open={mpOpen}
         onClose={() => setMpOpen(false)}

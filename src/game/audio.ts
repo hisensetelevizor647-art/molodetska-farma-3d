@@ -18,6 +18,11 @@ export class FarmAudioEngine {
   private subOsc: OscillatorNode | null = null;
   private lfoOsc: OscillatorNode | null = null;
   private lfoGain: GainNode | null = null;
+  private turboOsc: OscillatorNode | null = null;
+  private turboGain: GainNode | null = null;
+  private roadNoise: AudioBufferSourceNode | null = null;
+  private roadFilter: BiquadFilterNode | null = null;
+  private roadGain: GainNode | null = null;
   private filter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -91,6 +96,32 @@ export class FarmAudioEngine {
       this.osc2.start();
       this.subOsc.start();
       this.lfoOsc.start();
+
+      // Subtle turbocharger whistle for heavy tractors/combines/trucks under throttle
+      this.turboOsc = this.ctx.createOscillator();
+      this.turboOsc.type = 'sine';
+      this.turboOsc.frequency.value = 620;
+      this.turboGain = this.ctx.createGain();
+      this.turboGain.gain.value = 0;
+      this.turboOsc.connect(this.turboGain);
+      this.turboGain.connect(this.ctx.destination);
+      this.turboOsc.start();
+
+      // Speed-proportional rolling tire / gravel road hum
+      this.roadNoise = this.ctx.createBufferSource();
+      this.roadNoise.buffer = nb;
+      this.roadNoise.loop = true;
+      this.roadFilter = this.ctx.createBiquadFilter();
+      this.roadFilter.type = 'bandpass';
+      this.roadFilter.frequency.value = 260;
+      this.roadFilter.Q.value = 0.9;
+      this.roadGain = this.ctx.createGain();
+      this.roadGain.gain.value = 0;
+      this.roadNoise.connect(this.roadFilter);
+      this.roadFilter.connect(this.roadGain);
+      this.roadGain.connect(this.ctx.destination);
+      this.roadNoise.start();
+
       this.initialized = true;
     } catch {
       // AudioContext not available in headless environment
@@ -111,8 +142,10 @@ export class FarmAudioEngine {
 
   public setMuted(muted: boolean) {
     this.muted = muted;
-    if (this.engineGain && this.ctx) {
-      this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+    if (this.ctx) {
+      if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      if (this.turboGain) this.turboGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      if (this.roadGain) this.roadGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
     }
   }
 
@@ -142,6 +175,8 @@ export class FarmAudioEngine {
     const now = this.ctx.currentTime;
     if (!active || this.muted) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+      if (this.turboGain) this.turboGain.gain.setTargetAtTime(0, now, 0.08);
+      if (this.roadGain) this.roadGain.gain.setTargetAtTime(0, now, 0.08);
       this.prevSpeedAbs = 0;
       return;
     }
@@ -228,6 +263,17 @@ export class FarmAudioEngine {
 
     const vol = Math.min(0.068, (opts?.headerActive ? 0.032 : 0.021) + absSpeed * 0.002);
     this.engineGain.gain.setTargetAtTime(vol, now, 0.08);
+    if (this.turboOsc && this.turboGain) {
+      const hasTurbo = isTractor || isCombine || isHeavyTruck || isForestry;
+      const turboSpool = hasTurbo ? Math.min(1, absSpeed / 12) : 0;
+      this.turboOsc.frequency.setTargetAtTime(540 + turboSpool * 720, now, 0.12);
+      this.turboGain.gain.setTargetAtTime(turboSpool * 0.0085, now, 0.12);
+    }
+    if (this.roadFilter && this.roadGain) {
+      const rollFactor = Math.min(1, absSpeed / 22);
+      this.roadFilter.frequency.setTargetAtTime(190 + rollFactor * 520, now, 0.1);
+      this.roadGain.gain.setTargetAtTime(absSpeed > 0.6 ? rollFactor * 0.022 : 0, now, 0.1);
+    }
   }
 
   public playAirBrakeHiss() {

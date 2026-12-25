@@ -94,8 +94,16 @@ export function MultiplayerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-slate-900/95 p-5 text-white shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={onClose}
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2.5 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/15 bg-slate-900/98 p-4 text-white shadow-2xl sm:p-5"
+      >
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
@@ -329,6 +337,13 @@ export function MultiplayerModal({
             )}
           </div>
         )}
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-4 w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/20"
+        >
+          Закрити
+        </button>
       </div>
     </div>
   );

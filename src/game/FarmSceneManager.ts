@@ -540,6 +540,17 @@ export class FarmSceneManager {
   private remoteVehicleDrivers = new Map<string, { uid: string; name: string }>();
   private lodFrameCounter = 0;
   private mobOptFrameCounter = 0;
+  private exhaustSmokeTexture: THREE.CanvasTexture | null = null;
+  private exhaustPuffs: {
+    sprite: THREE.Sprite;
+    age: number;
+    life: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    active: boolean;
+  }[] = [];
+  private exhaustEmitTimer = 0;
   private playerMode: PlayerControlMode = 'driving';
   private enterExitTimer = 0;
   private enterStartX = 0;
@@ -771,16 +782,16 @@ export class FarmSceneManager {
       });
     }
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = this.lowEndGl
+    this.renderer.toneMapping = this.isSoftwareGl
       ? THREE.NoToneMapping
       : THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = this.lowEndGl ? 1.05 : 1.12;
+    this.renderer.toneMappingExposure = this.isMobileDevice ? 1.16 : 1.12;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl || isNativeMobile
+      this.isSoftwareGl
         ? 1
         : this.isMobileDevice
-          ? Math.min(window.devicePixelRatio || 1, 1.5)
-          : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.15 : 1.25),
+          ? Math.min(window.devicePixelRatio || 1, 1.75)
+          : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.35 : 1.5),
     );
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !lightweightGl;
@@ -796,7 +807,7 @@ export class FarmSceneManager {
 
     this.scene = new THREE.Scene();
 
-    if (!isNativeMobile) {
+    if (!this.isSoftwareGl) {
       try {
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         const roomEnv = new RoomEnvironment();
@@ -814,15 +825,16 @@ export class FarmSceneManager {
     const aspect = width / height;
     const fov = aspect < 1 ? Math.min(76, 48 / Math.pow(aspect, 0.55)) : 48;
     this.baseCamFov = fov;
-    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, isNativeMobile ? 760 : 1180);
+    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, isNativeMobile ? 840 : 1180);
     this.camera.position.set(INITIAL_FARMER_POSE.x + 8, 5.2, INITIAL_FARMER_POSE.z + 10);
 
-    const maxAniso = isNativeMobile ? 1 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     this.textures = createNivaTextures(maxAniso);
     this.materials = createNivaMaterials(this.textures, lightweightGl);
     this.farmWorld = buildFarmWorld(this.scene, this.textures, lightweightGl);
 
     // 1. Playable GTA Farmer + Shared Headlight SpotLights + Pre-compiled NPC Driver/Ejection Pools
+    this.initExhaustSmokePool();
     this.farmerRig = buildFarmer(this.textures);
     this.scene.add(this.farmerRig.root);
 
@@ -5085,6 +5097,7 @@ export class FarmSceneManager {
       this.mobOptFrameCounter = 0;
       optimizeSceneForMobileGpu(this.scene);
     }
+    this.stepExhaustSmoke(dt);
 
     // Continuous flowing 24-hour in-game clock: 1x = EXACTLY 1 in-game hour per 3 real minutes (180 real seconds)!
     if (this.phase === 'playing' && this.timeScale > 0) {
@@ -9341,6 +9354,111 @@ export class FarmSceneManager {
     }
   }
 
+  private initExhaustSmokePool() {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+        g.addColorStop(0, 'rgba(38, 40, 44, 0.72)');
+        g.addColorStop(0.55, 'rgba(65, 68, 74, 0.36)');
+        g.addColorStop(1, 'rgba(90, 94, 100, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+      }
+      this.exhaustSmokeTexture = new THREE.CanvasTexture(c);
+      for (let i = 0; i < 20; i++) {
+        const mat = new THREE.SpriteMaterial({
+          map: this.exhaustSmokeTexture,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        });
+        const sprite = new THREE.Sprite(mat);
+        sprite.visible = false;
+        this.scene.add(sprite);
+        this.exhaustPuffs.push({ sprite, age: 0, life: 1, vx: 0, vy: 0, vz: 0, active: false });
+      }
+    } catch {
+      // Ignore if canvas unavailable
+    }
+  }
+
+  private stepExhaustSmoke(dt: number) {
+    if (this.exhaustPuffs.length === 0) return;
+
+    const av = this.playerMode === 'driving' && !this.drivingTrain ? this.getActiveVehicle() : null;
+    const isDiesel =
+      av &&
+      (isTractorKind(av.kind) ||
+        isCombineKind(av.kind) ||
+        isSemiTractorKind(av.kind) ||
+        av.kind === 'kamaz' ||
+        av.kind === 'zil130' ||
+        av.kind === 'kraz_255' ||
+        av.kind === 'ural_tipper' ||
+        av.kind === 'forestry_harvester' ||
+        av.kind === 'forestry_forwarder');
+
+    if (isDiesel && av && this.phase === 'playing') {
+      const throttling =
+        this.heldKeys.has('KeyW') ||
+        this.heldKeys.has('ArrowUp') ||
+        this.heldKeys.has('KeyS') ||
+        this.heldKeys.has('ArrowDown') ||
+        Math.abs(this.touchInput.throttle) > 0.12;
+      const speedAbs = Math.abs(av.pose.speed);
+      const emitInterval = throttling ? 0.085 : speedAbs > 1.2 ? 0.16 : 0.34;
+      this.exhaustEmitTimer += dt;
+      if (this.exhaustEmitTimer >= emitInterval) {
+        this.exhaustEmitTimer = 0;
+        const slot = this.exhaustPuffs.find((p) => !p.active);
+        if (slot) {
+          const sinY = Math.sin(av.pose.yaw);
+          const cosY = Math.cos(av.pose.yaw);
+          const gy = driveSurfaceHeightAt(av.pose.x, av.pose.z);
+          const stackSide = isCombineKind(av.kind) ? -0.95 : 0.72;
+          const stackFwd = isTractorKind(av.kind) ? 0.95 : isCombineKind(av.kind) ? -1.4 : 1.1;
+          const stackY = isCombineKind(av.kind) ? 3.55 : isTractorKind(av.kind) ? 2.85 : 2.75;
+          slot.active = true;
+          slot.age = 0;
+          slot.life = throttling ? 1.15 : 0.85;
+          slot.sprite.visible = true;
+          slot.sprite.position.set(
+            av.pose.x + cosY * stackSide + sinY * stackFwd,
+            gy + stackY,
+            av.pose.z - sinY * stackSide + cosY * stackFwd,
+          );
+          slot.sprite.scale.set(0.32, 0.32, 1);
+          slot.vx = (Math.random() - 0.5) * 0.45 - sinY * (speedAbs * 0.25);
+          slot.vy = throttling ? 2.4 + Math.random() * 0.7 : 1.35 + Math.random() * 0.4;
+          slot.vz = (Math.random() - 0.5) * 0.45 - cosY * (speedAbs * 0.25);
+          (slot.sprite.material as THREE.SpriteMaterial).opacity = throttling ? 0.62 : 0.26;
+        }
+      }
+    }
+
+    for (const p of this.exhaustPuffs) {
+      if (!p.active) continue;
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.active = false;
+        p.sprite.visible = false;
+        continue;
+      }
+      const t = p.age / p.life;
+      p.sprite.position.x += p.vx * dt;
+      p.sprite.position.y += p.vy * dt;
+      p.sprite.position.z += p.vz * dt;
+      p.vy *= 1 - Math.min(0.9, dt * 0.75);
+      const sz = 0.32 + t * 1.45;
+      p.sprite.scale.set(sz, sz, 1);
+      (p.sprite.material as THREE.SpriteMaterial).opacity = (1 - t) * (1 - t) * 0.52;
+    }
+  }
+
   public dispose() {
     this.saveGameState(false);
     this.disposed = true;
@@ -9414,6 +9532,12 @@ export class FarmSceneManager {
       this.disposeRemotePlayerActor(actor);
     }
     this.remotePlayerActors.clear();
+    for (const p of this.exhaustPuffs) {
+      this.scene.remove(p.sprite);
+      p.sprite.material.dispose();
+    }
+    this.exhaustPuffs.length = 0;
+    this.exhaustSmokeTexture?.dispose();
     this.audio.dispose();
     this.farmerRig.dispose();
     this.cityPedestrians.dispose();

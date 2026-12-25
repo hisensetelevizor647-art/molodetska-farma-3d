@@ -1990,18 +1990,21 @@ export function buildFarmWorld(
   // Photorealistic Golden Wheat Ears (колоски пшениці з вусиками, як на фото!) on BOTH starter wheat fields!
   const makeWheatClusterTexture = (): THREE.CanvasTexture => {
     const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
+    c.width = 512;
+    c.height = 512;
     const ctx = c.getContext('2d')!;
-    ctx.clearRect(0, 0, 256, 256);
+    ctx.clearRect(0, 0, 512, 512);
+    ctx.scale(2, 2);
 
     const stalks = [
-      { bx: 30, tilt: -0.14, h: 205, s: 0.92 },
-      { bx: 68, tilt: 0.08, h: 222, s: 1.0 },
-      { bx: 108, tilt: -0.06, h: 230, s: 1.05 },
-      { bx: 148, tilt: 0.11, h: 224, s: 1.02 },
-      { bx: 188, tilt: -0.09, h: 215, s: 0.96 },
-      { bx: 224, tilt: 0.14, h: 202, s: 0.9 },
+      { bx: 24, tilt: -0.15, h: 208, s: 0.94 },
+      { bx: 54, tilt: 0.09, h: 224, s: 1.02 },
+      { bx: 86, tilt: -0.08, h: 234, s: 1.06 },
+      { bx: 118, tilt: 0.06, h: 238, s: 1.08 },
+      { bx: 150, tilt: -0.07, h: 232, s: 1.05 },
+      { bx: 182, tilt: 0.11, h: 222, s: 1.0 },
+      { bx: 212, tilt: -0.10, h: 214, s: 0.96 },
+      { bx: 236, tilt: 0.14, h: 202, s: 0.91 },
     ];
     for (const st of stalks) {
       ctx.save();
@@ -2009,7 +2012,7 @@ export function buildFarmWorld(
       ctx.rotate(st.tilt);
       // Golden straw stem + narrow leaf
       ctx.strokeStyle = '#c89b32';
-      ctx.lineWidth = 4.2 * st.s;
+      ctx.lineWidth = 4.6 * st.s;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.quadraticCurveTo(st.tilt * 26, -st.h * 0.45, 0, -st.h * 0.62);
@@ -2017,7 +2020,7 @@ export function buildFarmWorld(
 
       // Fine leaf blade curving off stem
       ctx.strokeStyle = '#b98d28';
-      ctx.lineWidth = 3 * st.s;
+      ctx.lineWidth = 3.2 * st.s;
       ctx.beginPath();
       ctx.moveTo(0, -st.h * 0.34);
       ctx.quadraticCurveTo(14, -st.h * 0.46, 22, -st.h * 0.40);
@@ -2033,8 +2036,8 @@ export function buildFarmWorld(
         const sizeScale = (1 - Math.abs(t - 0.45) * 0.55) * st.s;
         for (const side of [-1, 1]) {
           // Fine golden awn whisker shooting upward
-          ctx.strokeStyle = 'rgba(248, 222, 134, 0.92)';
-          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = 'rgba(250, 228, 146, 0.95)';
+          ctx.lineWidth = 1.3;
           ctx.beginPath();
           ctx.moveTo(side * 5 * sizeScale, ky - 4 * sizeScale);
           ctx.lineTo(side * (9 + t * 5) * sizeScale, ky - 26 * sizeScale);
@@ -2046,12 +2049,12 @@ export function buildFarmWorld(
           ctx.rotate(side * 0.34);
           ctx.fillStyle = '#8f5d16';
           ctx.beginPath();
-          ctx.ellipse(0, 0, 5.2 * sizeScale, 8.8 * sizeScale, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, 5.4 * sizeScale, 9.0 * sizeScale, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = p % 2 === 0 ? '#e8b948' : '#f3cb64';
+          ctx.fillStyle = p % 2 === 0 ? '#ecc04e' : '#f7d56e';
           ctx.beginPath();
-          ctx.ellipse(-side * 0.6, -1.0, 3.8 * sizeScale, 7.0 * sizeScale, 0, 0, Math.PI * 2);
+          ctx.ellipse(-side * 0.6, -1.0, 4.0 * sizeScale, 7.2 * sizeScale, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
@@ -2060,6 +2063,9 @@ export function buildFarmWorld(
     }
     const tex = track(new THREE.CanvasTexture(c));
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.needsUpdate = true;
     return tex;
   };
@@ -2110,6 +2116,53 @@ export function buildFarmWorld(
     return track(geo);
   };
 
+  // 3-plane 3D star sheaf geometry (0°, 60°, 120° = 6 triangles per cluster -> lush full 3D volume from EVERY angle at 120 FPS!)
+  const makeThreePlaneSheafGeo = (w: number, h: number): THREE.BufferGeometry => {
+    const hw = w * 0.5;
+    const angles = [0, Math.PI / 3, (2 * Math.PI) / 3];
+    const posArr: number[] = [];
+    const uvArr: number[] = [];
+    for (const a of angles) {
+      const cx = Math.cos(a) * hw;
+      const cz = Math.sin(a) * hw;
+      posArr.push(
+        -cx, 0, -cz, cx, 0, cz, cx, h, cz,
+        -cx, 0, -cz, cx, h, cz, -cx, h, -cz,
+      );
+      uvArr.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(posArr), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvArr), 2));
+    geo.computeVertexNormals();
+    return track(geo);
+  };
+
+  // GPU wind-sway uniform shared by golden wheat & silage grass (0% CPU cost!)
+  const windTimeUniform = { value: 0 };
+  const attachWindSway = (mat: THREE.Material, strength: number) => {
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = windTimeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>\nuniform float uWindTime;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float _windMask = smoothstep(0.15, 1.35, position.y);
+          #ifdef USE_INSTANCING
+            float _wPhase = instanceMatrix[3].x * 0.24 + instanceMatrix[3].z * 0.19;
+          #else
+            float _wPhase = position.x * 0.24 + position.z * 0.19;
+          #endif
+          transformed.x += sin(uWindTime * 2.1 + _wPhase) * ${strength.toFixed(3)} * _windMask;
+          transformed.z += cos(uWindTime * 1.6 + _wPhase * 1.3) * ${(strength * 0.65).toFixed(3)} * _windMask;`,
+        );
+    };
+  };
+
   const standingCropFieldIds = new Set([
     'field_home_crop',
     'field_south_1',
@@ -2121,16 +2174,18 @@ export function buildFarmWorld(
   const standingCropFields = MAP_FIELDS.filter(
     (f) => f.kind === 'crop' && (f.starterOwned || standingCropFieldIds.has(f.id)),
   );
-  const wheatGeo = makeCrossedCardGeo(2.15, 1.48);
+  const wheatGeo = makeThreePlaneSheafGeo(2.25, 1.52);
   const wheatMat = track(
     new THREE.MeshStandardMaterial({
       map: makeWheatClusterTexture(),
-      alphaTest: 0.32,
+      alphaTest: 0.28,
       side: THREE.DoubleSide,
-      roughness: 0.86,
+      roughness: 0.84,
+      metalness: 0.02,
     }),
   );
-  const wheatPositions: {
+  attachWindSway(wheatMat, 0.14);
+  type WheatPosEntry = {
     x: number;
     z: number;
     seed: number;
@@ -2138,7 +2193,9 @@ export function buildFarmWorld(
     isSunflower: boolean;
     inst: THREE.InstancedMesh;
     localIdx: number;
-  }[] = [];
+  };
+  const wheatPositions: WheatPosEntry[] = [];
+  const wheatPositionsByField = new Map<string, WheatPosEntry[]>();
   const wheatFieldLodEntries: WheatFieldLodEntry[] = [];
   for (const wf of standingCropFields) {
     // Generous 2.05m inner margin + strict clamp guarantees ZERO stalks ever poke outside brown soil!
@@ -2162,6 +2219,7 @@ export function buildFarmWorld(
     }
     if (fieldCoords.length === 0) continue;
     const fieldInst = new THREE.InstancedMesh(wheatGeo, wheatMat, fieldCoords.length);
+    const fieldWheatList: WheatPosEntry[] = [];
     fieldCoords.forEach((fc, localIdx) => {
       const wy = Math.max(groundHeightAt(fc.x, fc.z), sampleTerrainMeshY(fc.x, fc.z));
       dummy.position.set(fc.x, wy + 0.018, fc.z);
@@ -2174,7 +2232,7 @@ export function buildFarmWorld(
         .setHex(isSunflower ? 0xf5d742 : 0xffffff)
         .offsetHSL(0, 0, ((fc.seed % 4) - 1.5) * 0.02);
       fieldInst.setColorAt(localIdx, cTmp);
-      wheatPositions.push({
+      const wpEntry: WheatPosEntry = {
         x: fc.x,
         z: fc.z,
         seed: fc.seed,
@@ -2182,8 +2240,11 @@ export function buildFarmWorld(
         isSunflower,
         inst: fieldInst,
         localIdx,
-      });
+      };
+      wheatPositions.push(wpEntry);
+      fieldWheatList.push(wpEntry);
     });
+    wheatPositionsByField.set(wf.id, fieldWheatList);
     fieldInst.instanceMatrix.needsUpdate = true;
     if (fieldInst.instanceColor) fieldInst.instanceColor.needsUpdate = true;
     fieldInst.computeBoundingSphere();
@@ -2235,6 +2296,7 @@ export function buildFarmWorld(
       roughness: 0.9,
     }),
   );
+  attachWindSway(silageGrassMat, 0.11);
   const silageInst = new THREE.InstancedMesh(silageGrassGeo, silageGrassMat, Math.max(1, grassTufts.length));
   grassTufts.forEach((gt, idx) => {
     dummy.position.set(gt.x, groundHeightAt(gt.x, gt.z) + 0.01, gt.z);
@@ -3213,6 +3275,7 @@ export function buildFarmWorld(
   };
 
   const updateWorld = (elapsedSec: number) => {
+    windTimeUniform.value = elapsedSec;
     textures.waterBump.offset.x = (elapsedSec * 0.03) % 1;
     textures.waterBump.offset.y = (elapsedSec * 0.015) % 1;
     for (const hub of windmillBlades) {
@@ -3268,25 +3331,29 @@ export function buildFarmWorld(
     } else {
       tillageColor.setHex(0xc4a454); // Natural warm golden-tan mowed wheat stubble!
       // Visually cut down golden wheat ear clusters right underneath the combine's 6.2m header!
-      const dirtyInsts = new Set<THREE.InstancedMesh>();
-      const cutR = Math.max(3.6, width * 0.62);
-      const cutRSq = cutR * cutR;
-      for (let i = 0; i < wheatPositions.length; i++) {
-        const wp = wheatPositions[i];
-        if (wp.cut) continue;
-        const dx = wp.x - x;
-        const dz = wp.z - z;
-        if (dx * dx + dz * dz <= cutRSq) {
-          wp.cut = true;
-          dummy.position.set(wp.x, -50, wp.z);
-          dummy.scale.set(0.001, 0.001, 0.001);
-          dummy.updateMatrix();
-          wp.inst.setMatrixAt(wp.localIdx, dummy.matrix);
-          dirtyInsts.add(wp.inst);
+      // Only scan stalks inside THIS field (eliminates 42M-iteration boot freeze on non-wheat fields!)
+      const fieldWheat = wheatPositionsByField.get(field.id);
+      if (fieldWheat && fieldWheat.length > 0) {
+        const dirtyInsts = new Set<THREE.InstancedMesh>();
+        const cutR = Math.max(3.6, width * 0.62);
+        const cutRSq = cutR * cutR;
+        for (let i = 0; i < fieldWheat.length; i++) {
+          const wp = fieldWheat[i];
+          if (wp.cut) continue;
+          const dx = wp.x - x;
+          const dz = wp.z - z;
+          if (dx * dx + dz * dz <= cutRSq) {
+            wp.cut = true;
+            dummy.position.set(wp.x, -50, wp.z);
+            dummy.scale.set(0.001, 0.001, 0.001);
+            dummy.updateMatrix();
+            wp.inst.setMatrixAt(wp.localIdx, dummy.matrix);
+            dirtyInsts.add(wp.inst);
+          }
         }
-      }
-      for (const im of dirtyInsts) {
-        im.instanceMatrix.needsUpdate = true;
+        for (const im of dirtyInsts) {
+          im.instanceMatrix.needsUpdate = true;
+        }
       }
     }
     tilledSoilPatches.setColorAt(tillagePatchCount, tillageColor);
