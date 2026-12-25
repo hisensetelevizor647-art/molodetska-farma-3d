@@ -1,4 +1,5 @@
 import {
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInAnonymously,
@@ -209,10 +210,42 @@ function requestNativeAndroidGoogleToken(): Promise<string> {
 }
 
 function errorMessage(err: unknown): string {
+  const code = (err as { code?: string })?.code ?? '';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Вхід через Google скасовано.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Браузер заблокував вікно входу. Дозвольте спливаючі вікна або увійдіть за імʼям.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Цей домен не дозволено в Firebase Auth. Увійдіть швидко за імʼям.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Немає зʼєднання з мережею. Перевірте інтернет.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Цей спосіб входу вимкнено у Firebase Console.';
+  }
   if (err instanceof Error) {
     return err.message;
   }
   return String(err);
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
 }
 
 type SnapshotListener = (snapshot: MultiplayerSnapshot) => void;
@@ -227,6 +260,7 @@ export class MultiplayerClient {
   private unsubNpcs: Unsubscribe | null = null;
   private unsubMessages: Unsubscribe | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private pendingNickname: string | null = null;
   private mockMsgCounter = 1;
 
   constructor() {
@@ -247,11 +281,17 @@ export class MultiplayerClient {
 
     const auth = getFirebaseAuth();
     if (auth) {
+      void getRedirectResult(auth).catch(() => undefined);
       this.unsubAuth = onAuthStateChanged(auth, (user) => {
-        this.updateSnapshot({
-          user: user ? toMultiplayerUser(user) : null,
-          error: null,
-        });
+        if (!user) {
+          this.updateSnapshot({ user: null, error: null });
+          return;
+        }
+        const mpUser = toMultiplayerUser(user);
+        if (this.pendingNickname && (!user.displayName || user.displayName === 'Фермер')) {
+          mpUser.displayName = this.pendingNickname;
+        }
+        this.updateSnapshot({ user: mpUser, error: null });
       });
     }
   }
@@ -357,26 +397,37 @@ export class MultiplayerClient {
       this.updateSnapshot({ user: mockUser, busy: false, mode: 'mock' });
       return mockUser;
     }
+    this.pendingNickname = cleanName;
     try {
-      const result = await signInAnonymously(auth);
-      await updateProfile(result.user, { displayName: cleanName });
+      const targetUser = auth.currentUser
+        ? auth.currentUser
+        : (await withTimeout(signInAnonymously(auth), 10_000, 'Сервер авторизації не відповідає.'))
+            .user;
+      await withTimeout(
+        updateProfile(targetUser, { displayName: cleanName }),
+        8_000,
+        'Не вдалося зберегти імʼя профілю.',
+      ).catch(() => undefined);
       const mpUser: MultiplayerUser = {
-        uid: result.user.uid,
+        uid: targetUser.uid,
         displayName: cleanName,
-        photoURL: null,
-        email: null,
+        photoURL: targetUser.photoURL ?? null,
+        email: targetUser.email ?? null,
         isMock: false,
       };
-      this.updateSnapshot({ user: mpUser, busy: false });
+      this.updateSnapshot({ user: mpUser, busy: false, error: null });
       return mpUser;
     } catch (err) {
+      this.pendingNickname = null;
       this.updateSnapshot({ busy: false, error: errorMessage(err) });
       return null;
     }
   }
 
   public async signOut(): Promise<void> {
-    await this.leaveRoom();
+    this.pendingNickname = null;
+    void this.leaveRoom();
+    this.updateSnapshot({ user: null, busy: false, error: null });
     const auth = getFirebaseAuth();
     if (auth) {
       try {
@@ -385,10 +436,17 @@ export class MultiplayerClient {
         this.updateSnapshot({ error: errorMessage(err) });
       }
     }
-    this.updateSnapshot({ user: null });
+  }
+
+  public async createNewRoom(initialTimeOfDay: TimeOfDayId = 'day'): Promise<RoomInfo | null> {
+    await this.leaveRoom();
+    return this.createRoom(initialTimeOfDay);
   }
 
   public async createRoom(initialTimeOfDay: TimeOfDayId = 'day'): Promise<RoomInfo | null> {
+    if (this.snapshot.room) {
+      await this.leaveRoom();
+    }
     let user = this.snapshot.user;
     if (!user) {
       user = await this.signInWithGoogle();
@@ -445,11 +503,19 @@ export class MultiplayerClient {
         createdAt: now,
         isMock: false,
       };
-      await setDoc(roomRef, roomData);
-      await this.registerPlayerInRoom(code, user, true);
+      await withTimeout(
+        setDoc(roomRef, roomData),
+        10_000,
+        'Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.',
+      );
+      await withTimeout(
+        this.registerPlayerInRoom(code, user, true),
+        10_000,
+        'Не вдалося зареєструвати гравця у кімнаті.',
+      );
       this.attachRoomListeners(code);
-      await this.pushSystemMessage(code, `${user.displayName} створив(ла) кімнату ${code}.`);
-      this.updateSnapshot({ room: roomData, connected: true, busy: false });
+      void this.pushSystemMessage(code, `${user.displayName} створив(ла) кімнату ${code}.`);
+      this.updateSnapshot({ room: roomData, connected: true, busy: false, error: null });
       return roomData;
     } catch (err) {
       this.updateSnapshot({ busy: false, error: errorMessage(err) });
@@ -512,7 +578,11 @@ export class MultiplayerClient {
 
     try {
       const roomRef = doc(db, 'rooms', code);
-      const snap = await getDoc(roomRef);
+      const snap = await withTimeout(
+        getDoc(roomRef),
+        10_000,
+        'Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.',
+      );
       if (!snap.exists()) {
         this.updateSnapshot({ busy: false, error: `Кімнату ${code} не знайдено.` });
         return null;
@@ -525,10 +595,14 @@ export class MultiplayerClient {
         createdAt: data.createdAt ?? now,
         isMock: false,
       };
-      await this.registerPlayerInRoom(code, user, roomInfo.hostUid === user.uid);
+      await withTimeout(
+        this.registerPlayerInRoom(code, user, roomInfo.hostUid === user.uid),
+        10_000,
+        'Не вдалося зареєструвати гравця у кімнаті.',
+      );
       this.attachRoomListeners(code);
-      await this.pushSystemMessage(code, `${user.displayName} приєднався(лася) до кімнати.`);
-      this.updateSnapshot({ room: roomInfo, connected: true, busy: false });
+      void this.pushSystemMessage(code, `${user.displayName} приєднався(лася) до кімнати.`);
+      this.updateSnapshot({ room: roomInfo, connected: true, busy: false, error: null });
       return roomInfo;
     } catch (err) {
       this.updateSnapshot({ busy: false, error: errorMessage(err) });
@@ -539,17 +613,6 @@ export class MultiplayerClient {
   public async leaveRoom(): Promise<void> {
     const { room, user } = this.snapshot;
     this.detachRoomListeners();
-
-    const db = getFirestoreDb();
-    if (db && room && user && !room.isMock && !user.isMock) {
-      try {
-        await deleteDoc(doc(db, 'rooms', room.code, 'players', user.uid));
-        await this.pushSystemMessage(room.code, `${user.displayName} покинув(ла) кімнату.`);
-      } catch {
-        // Ignore cleanup errors on disconnect
-      }
-    }
-
     this.updateSnapshot({
       room: null,
       players: [],
@@ -557,7 +620,15 @@ export class MultiplayerClient {
       npcWorld: null,
       messages: [],
       connected: false,
+      busy: false,
+      error: null,
     });
+
+    const db = getFirestoreDb();
+    if (db && room && user && !room.isMock && !user.isMock) {
+      void deleteDoc(doc(db, 'rooms', room.code, 'players', user.uid)).catch(() => undefined);
+      void this.pushSystemMessage(room.code, `${user.displayName} покинув(ла) кімнату.`);
+    }
   }
 
   public async syncTimeOfDay(timeOfDay: TimeOfDayId): Promise<void> {

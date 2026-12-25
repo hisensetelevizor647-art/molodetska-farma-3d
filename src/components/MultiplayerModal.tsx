@@ -177,6 +177,11 @@ export function MultiplayerModal({
                 type="text"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value.slice(0, 28))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !snapshot.busy) {
+                    void client.signInWithNickname(nickname);
+                  }
+                }}
                 placeholder="Ваше імʼя (напр. Олександр)"
                 className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
               />
@@ -231,7 +236,7 @@ export function MultiplayerModal({
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
                 >
                   <Plus className="h-4 w-4" />
-                  Створити кімнату
+                  {snapshot.busy ? 'Створення...' : 'Створити кімнату'}
                 </button>
 
                 <div className="flex gap-2">
@@ -239,6 +244,11 @@ export function MultiplayerModal({
                     type="text"
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 6))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !snapshot.busy && joinCode.trim().length >= 6) {
+                        void client.joinRoom(joinCode);
+                      }
+                    }}
                     placeholder="КОД КІМНАТИ"
                     className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-center font-mono text-sm tracking-widest text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
                   />
@@ -248,7 +258,7 @@ export function MultiplayerModal({
                     onClick={() => void client.joinRoom(joinCode)}
                     className="shrink-0 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
                   >
-                    Увійти
+                    {snapshot.busy ? 'Підключення...' : 'Увійти'}
                   </button>
                 </div>
               </div>
@@ -326,13 +336,24 @@ export function MultiplayerModal({
                   </ul>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => void client.leaveRoom()}
-                  className="w-full rounded-xl border border-rose-400/35 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25"
-                >
-                  Покинути кімнату
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={snapshot.busy}
+                    onClick={() => void client.createNewRoom(currentTimeOfDay)}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Нова кімната
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void client.leaveRoom()}
+                    className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25"
+                  >
+                    Покинути кімнату
+                  </button>
+                </div>
               </div>
             )}
           </div>
