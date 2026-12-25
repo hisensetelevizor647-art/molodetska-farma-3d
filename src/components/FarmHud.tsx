@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Users } from 'lucide-react';
 import {
   CROP_CATALOG,
   ELEVATORS,
@@ -7,6 +8,9 @@ import {
   HIGHWAY_LOOP_WAYPOINTS,
 } from '../game/config';
 import { localizeBanner, localizeEntityName, TRANSLATIONS, type LanguageId } from '../game/i18n';
+import { multiplayerClient, useMultiplayer } from '../game/multiplayer';
+import { ChatWidget } from './ChatWidget';
+import { MultiplayerModal } from './MultiplayerModal';
 import {
   IconCamera,
   IconClose,
@@ -48,6 +52,7 @@ import type {
   HudSnapshot,
   MapLandmarkIcon,
   StorageCropKey,
+  TimeOfDayId,
 } from '../game/types';
 function formatGameClock(hours: number): string {
   const norm = ((hours % 24) + 24) % 24;
@@ -105,6 +110,7 @@ interface FarmHudProps {
   onBuyField: (fieldId?: string) => void;
   onTouchInput: (patch: { throttle?: number; steer?: number; handbrake?: boolean }) => void;
   onCraneInput?: (patch: { yaw?: number; boom?: number; stick?: number; action?: boolean; reset?: boolean }) => void;
+  onRemoteTimeOfDayChange?: (timeOfDay: TimeOfDayId) => void;
 }
 
 const LANDMARK_BADGE_COLORS: Record<
@@ -905,12 +911,31 @@ export function FarmHud({
   onBuyField,
   onTouchInput,
   onCraneInput,
+  onRemoteTimeOfDayChange,
 }: FarmHudProps) {
   const t = TRANSLATIONS[language];
+  const { snapshot: mpSnapshot } = useMultiplayer(multiplayerClient);
+  const [mpOpen, setMpOpen] = useState(false);
   const [fullMapOpen, setFullMapOpen] = useState(false);
   const [topActionsExpanded, setTopActionsExpanded] = useState(false);
   const [selectedMapFieldId, setSelectedMapFieldId] = useState<string | null>(null);
-  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const touchCap = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const isNativeApk = ua.includes('MolodetskaFarmaApp');
+    const isAndroidWebView = /; wv\)/i.test(ua) || /Capacitor/i.test(ua);
+    const forceMobile = window.location.search.includes('mobile=1');
+    return (
+      forceMobile ||
+      isNativeApk ||
+      isAndroidWebView ||
+      coarse ||
+      window.innerWidth <= 860 ||
+      (touchCap && window.innerWidth <= 1180)
+    );
+  });
   const [cranePadOpen, setCranePadOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -924,15 +949,28 @@ export function FarmHud({
 
   useEffect(() => {
     const checkTouch = () => {
+      const ua = navigator.userAgent || '';
       const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
       const touchCap = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-      const isNativeApk = navigator.userAgent.includes('MolodetskaFarmaApp');
-      const forceMobile = typeof window !== 'undefined' && window.location.search.includes('mobile=1');
-      setIsTouchDevice(forceMobile || isNativeApk || coarse || window.innerWidth <= 860 || (touchCap && window.innerWidth <= 1180));
+      const isNativeApk = ua.includes('MolodetskaFarmaApp');
+      const isAndroidWebView = /; wv\)/i.test(ua) || /Capacitor/i.test(ua);
+      const forceMobile = window.location.search.includes('mobile=1');
+      setIsTouchDevice(
+        forceMobile ||
+          isNativeApk ||
+          isAndroidWebView ||
+          coarse ||
+          window.innerWidth <= 860 ||
+          (touchCap && window.innerWidth <= 1180),
+      );
     };
     checkTouch();
     window.addEventListener('resize', checkTouch);
-    return () => window.removeEventListener('resize', checkTouch);
+    window.addEventListener('orientationchange', checkTouch);
+    return () => {
+      window.removeEventListener('resize', checkTouch);
+      window.removeEventListener('orientationchange', checkTouch);
+    };
   }, []);
   const selectedMapField = selectedMapFieldId
     ? MAP_FIELDS.find((f) => f.id === selectedMapFieldId) ?? null
@@ -1041,9 +1079,9 @@ export function FarmHud({
     hud.activeVehicleKind === 'zil130' || hud.activeVehicleKind === 'kamaz' ? t.bed : t.trunk;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 select-none">
+    <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden select-none isolate">
       {/* TOP-LEFT CLUSTER: Clean 3x Satellite Minimap ONLY (Elevator Market moved cleanly into Settings!) */}
-      <div className="fixed left-3 top-3 flex flex-col items-start gap-1.5 md:left-4 md:top-4">
+      <div className="fixed left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] flex flex-col items-start gap-1.5 md:left-4 md:top-4">
         <button
           type="button"
           tabIndex={-1}
@@ -1086,7 +1124,7 @@ export function FarmHud({
       )}
 
       {/* TOP-RIGHT CLUSTER: Expandable Single-Row Quick Actions Icon + Settings/Clock + Balance + Audio + Pause */}
-      <div className="pointer-events-auto fixed right-3 top-3 flex items-center justify-end gap-1.5 md:right-4 md:top-4">
+      <div className="pointer-events-auto fixed right-[max(0.75rem,env(safe-area-inset-right))] top-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-end gap-1.5 md:right-4 md:top-4">
         {topActionsExpanded && (
           <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#161411]/94 px-2 py-1 shadow-2xl">
             <button
@@ -1227,6 +1265,29 @@ export function FarmHud({
         <button
           type="button"
           tabIndex={-1}
+          title="Мультиплеєр"
+          aria-label="Мультиплеєр"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            setMpOpen(true);
+          }}
+          className={`relative flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 shadow-lg transition ${
+            mpSnapshot.room
+              ? 'border-emerald-400/70 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
+              : 'border-white/15 bg-[#161411]/92 text-stone-200 hover:border-emerald-400/50 hover:text-white'
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          {mpSnapshot.room && (
+            <span className="font-mono-num text-[11px] font-bold text-emerald-300">
+              {mpSnapshot.players.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          tabIndex={-1}
           title={t.settingsTitle}
           aria-label={t.settings}
           onClick={(e) => {
@@ -1296,11 +1357,15 @@ export function FarmHud({
 
       {/* BOTTOM-RIGHT CLUSTER (or TOP-RIGHT below balance on phones so pedals NEVER overlap!): Speedometer & Telemetry */}
       <div
-        className={`fixed right-3 text-right ${
-          isTouchDevice ? 'top-[72px] scale-90 origin-top-right' : 'bottom-3 md:bottom-4 md:right-4'
+        className={`fixed right-[max(0.75rem,env(safe-area-inset-right))] text-right ${
+          isTouchDevice ? 'top-[max(4.25rem,calc(env(safe-area-inset-top)+3.5rem))]' : 'bottom-3 md:bottom-4 md:right-4'
         }`}
       >
-        <div className="min-w-[178px] rounded-lg border border-white/15 bg-[#161411]/92 px-4 py-2.5 shadow-xl">
+        <div
+          className={`rounded-lg border border-white/15 bg-[#161411]/94 shadow-xl ${
+            isTouchDevice ? 'min-w-[148px] px-3 py-1.5' : 'min-w-[178px] px-4 py-2.5'
+          }`}
+        >
           <div className="flex items-baseline justify-end gap-1.5">
             <span className="font-mono-num text-3xl font-extrabold leading-none text-white">
               {hud.drivingTrain ? hud.trainSpeedKmh : hud.speedKmh}
@@ -1483,7 +1548,7 @@ export function FarmHud({
               </button>
             </div>
             {actionsOpen && (
-              <div className="pointer-events-auto flex max-w-[74vw] flex-wrap gap-1.5 rounded-xl border border-white/15 bg-[#141310]/95 p-2 shadow-2xl backdrop-blur-sm">
+              <div className="pointer-events-auto flex max-w-[74vw] flex-wrap gap-1.5 rounded-xl border border-white/15 bg-[#141310]/95 p-2 shadow-2xl">
                 <button
                   type="button"
                   tabIndex={-1}
@@ -1775,7 +1840,7 @@ export function FarmHud({
                   onTouchInput({ steer: 0 });
                 }}
                 onPointerCancel={() => onTouchInput({ steer: 0 })}
-                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-white shadow-2xl backdrop-blur-sm active:border-amber-400 active:bg-amber-500 active:text-stone-950"
+                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-white shadow-2xl active:border-amber-400 active:bg-amber-500 active:text-stone-950"
               >
                 <IconSteerLeft className="h-9 w-9" />
               </button>
@@ -1794,7 +1859,7 @@ export function FarmHud({
                   onTouchInput({ steer: 0 });
                 }}
                 onPointerCancel={() => onTouchInput({ steer: 0 })}
-                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-white shadow-2xl backdrop-blur-sm active:border-amber-400 active:bg-amber-500 active:text-stone-950"
+                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-white shadow-2xl active:border-amber-400 active:bg-amber-500 active:text-stone-950"
               >
                 <IconSteerRight className="h-9 w-9" />
               </button>
@@ -1821,7 +1886,7 @@ export function FarmHud({
                 onTouchInput({ handbrake: false });
               }}
               onPointerCancel={() => onTouchInput({ handbrake: false })}
-              className="flex h-13 w-13 touch-none select-none items-center justify-center rounded-2xl border-2 border-rose-400/60 bg-rose-950/90 text-[11px] font-black text-rose-200 shadow-2xl backdrop-blur-sm active:bg-rose-500 active:text-white"
+              className="flex h-13 w-13 touch-none select-none items-center justify-center rounded-2xl border-2 border-rose-400/60 bg-rose-950/90 text-[11px] font-black text-rose-200 shadow-2xl active:bg-rose-500 active:text-white"
             >
               {isOnFoot ? 'RUN' : 'STOP'}
             </button>
@@ -1841,7 +1906,7 @@ export function FarmHud({
                   onTouchInput({ throttle: 0 });
                 }}
                 onPointerCancel={() => onTouchInput({ throttle: 0 })}
-                className="flex h-16 w-15 touch-none select-none items-center justify-center rounded-2xl border-2 border-emerald-400/70 bg-emerald-950/90 text-2xl font-black text-emerald-200 shadow-2xl backdrop-blur-sm active:bg-emerald-400 active:text-stone-950"
+                className="flex h-16 w-15 touch-none select-none items-center justify-center rounded-2xl border-2 border-emerald-400/70 bg-emerald-950/90 text-2xl font-black text-emerald-200 shadow-2xl active:bg-emerald-400 active:text-stone-950"
               >
                 ▲
               </button>
@@ -1860,7 +1925,7 @@ export function FarmHud({
                   onTouchInput({ throttle: 0 });
                 }}
                 onPointerCancel={() => onTouchInput({ throttle: 0 })}
-                className="flex h-12 w-15 touch-none select-none items-center justify-center rounded-2xl border-2 border-amber-400/60 bg-amber-950/90 text-xl font-black text-amber-200 shadow-2xl backdrop-blur-sm active:bg-amber-400 active:text-stone-950"
+                className="flex h-12 w-15 touch-none select-none items-center justify-center rounded-2xl border-2 border-amber-400/60 bg-amber-950/90 text-xl font-black text-amber-200 shadow-2xl active:bg-amber-400 active:text-stone-950"
               >
                 ▼
               </button>
@@ -1871,7 +1936,7 @@ export function FarmHud({
 
       {/* PC CONTROLS GUIDE POPOVER (opened by Lightbulb icon beside Settings) */}
       {!isTouchDevice && controlsOpen && (
-        <div className="pointer-events-auto fixed right-3 top-16 z-30 w-80 rounded-xl border border-amber-400/40 bg-[#141310]/96 p-3.5 text-stone-100 shadow-2xl backdrop-blur-sm">
+        <div className="pointer-events-auto fixed right-3 top-16 z-30 w-80 rounded-xl border border-amber-400/40 bg-[#141310]/96 p-3.5 text-stone-100 shadow-2xl">
           <div className="mb-2.5 flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-300">
               <IconKeyboard className="h-4 w-4" />
@@ -1910,7 +1975,7 @@ export function FarmHud({
       {!isOnFoot && isTouchDevice && isForestryMachine && onCraneInput && (
         <div className="pointer-events-auto fixed bottom-24 right-3 z-20 flex flex-col items-end gap-2">
           {cranePadOpen && (
-            <div className="flex flex-col items-center gap-2 rounded-2xl border border-amber-400/50 bg-[#141310]/94 p-3 shadow-2xl backdrop-blur-sm">
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-amber-400/50 bg-[#141310]/94 p-3 shadow-2xl">
               <div
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -2006,7 +2071,7 @@ export function FarmHud({
       {/* BOTTOM-CENTER STACK: Contextual Action Pills + Closeable Control/Color Panel */}
       <div
         className={`pointer-events-none fixed left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1.5 ${
-          isTouchDevice ? 'bottom-2 scale-90 origin-bottom' : 'bottom-3'
+          isTouchDevice ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-w-[46vw]' : 'bottom-3'
         }`}
       >
         {/* Station / Service Pills: Car Wash, Gas Station, Hitching & Implement Actions */}
@@ -3238,6 +3303,13 @@ export function FarmHud({
           </div>
         </div>
       )}
+      <ChatWidget className="pointer-events-auto bottom-44 md:bottom-4" />
+      <MultiplayerModal
+        open={mpOpen}
+        onClose={() => setMpOpen(false)}
+        currentTimeOfDay={hud.timeOfDay}
+        onRemoteTimeOfDayChange={onRemoteTimeOfDayChange}
+      />
     </div>
   );
 }

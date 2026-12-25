@@ -1,0 +1,308 @@
+import { useEffect, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Crown,
+  LogIn,
+  LogOut,
+  Moon,
+  Plus,
+  Sun,
+  Sunset,
+  Users,
+  X,
+} from 'lucide-react';
+import { getMissingFirebaseEnvKeys } from '../game/firebaseConfig';
+import {
+  multiplayerClient,
+  useMultiplayer,
+  type MultiplayerClient,
+} from '../game/multiplayer';
+import type { TimeOfDayId } from '../game/types';
+
+export interface MultiplayerModalProps {
+  open: boolean;
+  onClose: () => void;
+  currentTimeOfDay?: TimeOfDayId;
+  onRemoteTimeOfDayChange?: (timeOfDay: TimeOfDayId) => void;
+  client?: MultiplayerClient;
+}
+
+const TIME_OF_DAY_META: Record<TimeOfDayId, { label: string; icon: typeof Sun; badgeClass: string }> = {
+  day: {
+    label: 'День',
+    icon: Sun,
+    badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
+  },
+  sunset: {
+    label: 'Захід',
+    icon: Sunset,
+    badgeClass: 'bg-orange-500/20 text-orange-200 border-orange-400/40',
+  },
+  night: {
+    label: 'Ніч',
+    icon: Moon,
+    badgeClass: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/40',
+  },
+};
+
+export function MultiplayerModal({
+  open,
+  onClose,
+  currentTimeOfDay = 'day',
+  onRemoteTimeOfDayChange,
+  client = multiplayerClient,
+}: MultiplayerModalProps) {
+  const { snapshot } = useMultiplayer(client);
+  const [joinCode, setJoinCode] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const syncedTime = snapshot.room?.timeOfDay;
+  useEffect(() => {
+    if (syncedTime && onRemoteTimeOfDayChange) {
+      onRemoteTimeOfDayChange(syncedTime);
+    }
+  }, [syncedTime, onRemoteTimeOfDayChange]);
+
+  if (!open) {
+    return null;
+  }
+
+  const missingEnvKeys = getMissingFirebaseEnvKeys();
+  const activeTod = snapshot.room?.timeOfDay ?? currentTimeOfDay;
+  const todMeta = TIME_OF_DAY_META[activeTod];
+  const TodIcon = todMeta.icon;
+
+  const handleCopyCode = async () => {
+    if (!snapshot.room) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(snapshot.room.code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard API may be unavailable in non-HTTPS contexts
+    }
+  };
+
+  const handleCycleTime = () => {
+    const order: TimeOfDayId[] = ['day', 'sunset', 'night'];
+    const next = order[(order.indexOf(activeTod) + 1) % order.length];
+    void client.syncTimeOfDay(next);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-slate-900/95 p-5 text-white shadow-2xl">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
+              <Users className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold leading-tight">Мультиплеєр</h2>
+              <p className="text-xs text-slate-400">
+                {snapshot.configured ? 'Firebase підключено' : 'Офлайн / демо-режим'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+            aria-label="Закрити"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {!snapshot.configured && (
+          <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+            <p className="font-semibold text-amber-200">Firebase ще не налаштовано</p>
+            <p className="mt-1 text-amber-100/80">
+              Працює безпечний демо-режим. Щоб увімкнути онлайн-кімнати, додайте у{' '}
+              <code className="rounded bg-black/30 px-1 py-0.5">.env</code> змінні:{' '}
+              {missingEnvKeys.join(', ')}.
+            </p>
+          </div>
+        )}
+
+        {snapshot.error && (
+          <div className="mb-3 flex items-center justify-between rounded-xl border border-rose-400/30 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+            <span>{snapshot.error}</span>
+            <button
+              type="button"
+              onClick={() => client.clearError()}
+              className="ml-2 text-rose-300 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {!snapshot.user ? (
+          <button
+            type="button"
+            disabled={snapshot.busy}
+            onClick={() => void client.signInWithGoogle()}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+          >
+            <LogIn className="h-4 w-4" />
+            {snapshot.busy
+              ? 'Вхід...'
+              : snapshot.configured
+                ? 'Увійти через Google'
+                : 'Увійти (демо-профіль)'}
+          </button>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3">
+              <div className="flex items-center gap-2.5">
+                {snapshot.user.photoURL ? (
+                  <img
+                    src={snapshot.user.photoURL}
+                    alt={snapshot.user.displayName}
+                    className="h-9 w-9 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600/40 text-sm font-bold text-emerald-200">
+                    {snapshot.user.displayName.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <p className="text-sm font-semibold">{snapshot.user.displayName}</p>
+                  <p className="text-[11px] text-slate-400">
+                    {snapshot.user.isMock ? 'Локальний профіль' : snapshot.user.email ?? 'Google'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void client.signOut()}
+                className="flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Вийти
+              </button>
+            </div>
+
+            {!snapshot.room ? (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  disabled={snapshot.busy}
+                  onClick={() => void client.createRoom(currentTimeOfDay)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+                >
+                  <Plus className="h-4 w-4" />
+                  Створити кімнату
+                </button>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 6))}
+                    placeholder="КОД КІМНАТИ"
+                    className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-center font-mono text-sm tracking-widest text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={snapshot.busy || joinCode.trim().length < 6}
+                    onClick={() => void client.joinRoom(joinCode)}
+                    className="shrink-0 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
+                  >
+                    Увійти
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-emerald-300">
+                      Код кімнати
+                    </p>
+                    <p className="font-mono text-xl font-bold tracking-widest text-white">
+                      {snapshot.room.code}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCycleTime}
+                      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition hover:brightness-110 ${todMeta.badgeClass}`}
+                      title="Перемкнути синхронізований час доби"
+                    >
+                      <TodIcon className="h-3.5 w-3.5" />
+                      {todMeta.label}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyCode()}
+                      className="flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/20"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-300" />
+                          Скопійовано
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Копіювати
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Гравці ({snapshot.players.length})
+                  </p>
+                  <ul className="max-h-40 space-y-1.5 overflow-y-auto">
+                    {snapshot.players.map((player) => (
+                      <li
+                        key={player.uid}
+                        className="flex items-center justify-between rounded-lg bg-black/25 px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          {player.photoURL ? (
+                            <img
+                              src={player.photoURL}
+                              alt={player.name}
+                              className="h-6 w-6 rounded-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-700 text-[10px] font-bold">
+                              {player.name.slice(0, 1).toUpperCase()}
+                            </div>
+                          )}
+                          <span className="font-medium text-white">{player.name}</span>
+                          {player.isHost && <Crown className="h-3.5 w-3.5 text-amber-300" />}
+                        </div>
+                        <span className="text-[11px] text-slate-400">
+                          {player.vehicleId ? `За кермом: ${player.vehicleId}` : 'Пішки'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void client.leaveRoom()}
+                  className="w-full rounded-xl border border-rose-400/35 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25"
+                >
+                  Покинути кімнату
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,934 @@
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut as firebaseSignOut,
+  type User,
+} from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  setDoc,
+  updateDoc,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { useEffect, useState } from 'react';
+import { getFirebaseAuth, getFirestoreDb, isFirebaseConfigured } from './firebaseConfig';
+import type { TimeOfDayId } from './types';
+
+export interface MultiplayerUser {
+  uid: string;
+  displayName: string;
+  photoURL: string | null;
+  email: string | null;
+  isMock: boolean;
+}
+
+export interface RemotePlayer {
+  uid: string;
+  name: string;
+  photoURL: string | null;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  vehicleId: string | null;
+  lastSeen: number;
+  isHost: boolean;
+}
+
+export interface SyncedVehicleState {
+  vehicleId: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  driverUid: string | null;
+  driverName: string | null;
+  updatedAt: number;
+}
+
+export type ChatMessageKind = 'text' | 'emoji' | 'system';
+
+export interface ChatMessage {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  senderPhoto: string | null;
+  text: string;
+  emoji: string | null;
+  kind: ChatMessageKind;
+  createdAt: number;
+}
+
+export interface RoomInfo {
+  code: string;
+  hostUid: string;
+  timeOfDay: TimeOfDayId;
+  createdAt: number;
+  isMock: boolean;
+}
+
+export interface MultiplayerSnapshot {
+  configured: boolean;
+  mode: 'firebase' | 'mock';
+  user: MultiplayerUser | null;
+  room: RoomInfo | null;
+  players: RemotePlayer[];
+  vehicles: Record<string, SyncedVehicleState>;
+  messages: ChatMessage[];
+  connected: boolean;
+  busy: boolean;
+  error: string | null;
+}
+
+export interface QuickEmojiOption {
+  emoji: string;
+  label: string;
+}
+
+export const QUICK_EMOJIS: readonly QuickEmojiOption[] = [
+  { emoji: '👍', label: 'Клас!' },
+  { emoji: '😂', label: 'Ха-ха!' },
+  { emoji: '🚜', label: 'Поїхали!' },
+  { emoji: '🔥', label: 'Вогонь!' },
+  { emoji: '👋', label: 'Привіт!' },
+  { emoji: '❤️', label: 'Дякую!' },
+];
+
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const HEARTBEAT_INTERVAL_MS = 10_000;
+const PLAYER_STALE_MS = 45_000;
+
+export function generateRoomCode(length = 6): string {
+  let code = '';
+  for (let i = 0; i < length; i += 1) {
+    const idx = Math.floor(Math.random() * ROOM_CODE_ALPHABET.length);
+    code += ROOM_CODE_ALPHABET[idx];
+  }
+  return code;
+}
+
+function normalizeRoomCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+
+function toMultiplayerUser(user: User): MultiplayerUser {
+  return {
+    uid: user.uid,
+    displayName: user.displayName || 'Фермер',
+    photoURL: user.photoURL,
+    email: user.email,
+    isMock: false,
+  };
+}
+
+function createMockUser(): MultiplayerUser {
+  const suffix = Math.floor(100 + Math.random() * 900);
+  return {
+    uid: `mock_${suffix}`,
+    displayName: `Фермер #${suffix}`,
+    photoURL: null,
+    email: null,
+    isMock: true,
+  };
+}
+
+function isLikelyMobileWebView(): boolean {
+  if (typeof navigator === 'undefined') {
+    return false;
+  }
+  const ua = navigator.userAgent;
+  return /wv|WebView|FBAN|FBAV|Instagram|Line|Twitter/i.test(ua);
+}
+
+function errorMessage(err: unknown): string {
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return String(err);
+}
+
+type SnapshotListener = (snapshot: MultiplayerSnapshot) => void;
+
+export class MultiplayerClient {
+  private snapshot: MultiplayerSnapshot;
+  private listeners = new Set<SnapshotListener>();
+  private unsubAuth: Unsubscribe | null = null;
+  private unsubRoom: Unsubscribe | null = null;
+  private unsubPlayers: Unsubscribe | null = null;
+  private unsubVehicles: Unsubscribe | null = null;
+  private unsubMessages: Unsubscribe | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private mockMsgCounter = 1;
+
+  constructor() {
+    const configured = isFirebaseConfigured();
+    this.snapshot = {
+      configured,
+      mode: configured ? 'firebase' : 'mock',
+      user: null,
+      room: null,
+      players: [],
+      vehicles: {},
+      messages: [],
+      connected: false,
+      busy: false,
+      error: null,
+    };
+
+    const auth = getFirebaseAuth();
+    if (auth) {
+      this.unsubAuth = onAuthStateChanged(auth, (user) => {
+        this.updateSnapshot({
+          user: user ? toMultiplayerUser(user) : null,
+          error: null,
+        });
+      });
+    }
+  }
+
+  public getSnapshot(): MultiplayerSnapshot {
+    return this.snapshot;
+  }
+
+  public subscribe(listener: SnapshotListener): () => void {
+    this.listeners.add(listener);
+    listener(this.snapshot);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  public clearError(): void {
+    if (this.snapshot.error !== null) {
+      this.updateSnapshot({ error: null });
+    }
+  }
+
+  public async signInWithGoogle(): Promise<MultiplayerUser | null> {
+    this.updateSnapshot({ busy: true, error: null });
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      const mockUser = createMockUser();
+      this.updateSnapshot({ user: mockUser, busy: false, mode: 'mock' });
+      return mockUser;
+    }
+
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    try {
+      if (isLikelyMobileWebView()) {
+        await signInWithRedirect(auth, provider);
+        this.updateSnapshot({ busy: false });
+        return null;
+      }
+      const result = await signInWithPopup(auth, provider);
+      const mpUser = toMultiplayerUser(result.user);
+      this.updateSnapshot({ user: mpUser, busy: false });
+      return mpUser;
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, provider);
+          this.updateSnapshot({ busy: false });
+          return null;
+        } catch (redirectErr) {
+          this.updateSnapshot({ busy: false, error: errorMessage(redirectErr) });
+          return null;
+        }
+      }
+      this.updateSnapshot({ busy: false, error: errorMessage(err) });
+      return null;
+    }
+  }
+
+  public async signOut(): Promise<void> {
+    await this.leaveRoom();
+    const auth = getFirebaseAuth();
+    if (auth) {
+      try {
+        await firebaseSignOut(auth);
+      } catch (err) {
+        this.updateSnapshot({ error: errorMessage(err) });
+      }
+    }
+    this.updateSnapshot({ user: null });
+  }
+
+  public async createRoom(initialTimeOfDay: TimeOfDayId = 'day'): Promise<RoomInfo | null> {
+    let user = this.snapshot.user;
+    if (!user) {
+      user = await this.signInWithGoogle();
+      if (!user) {
+        return null;
+      }
+    }
+
+    this.updateSnapshot({ busy: true, error: null });
+    const code = generateRoomCode();
+    const now = Date.now();
+    const db = getFirestoreDb();
+
+    if (!db || user.isMock) {
+      const mockRoom: RoomInfo = {
+        code,
+        hostUid: user.uid,
+        timeOfDay: initialTimeOfDay,
+        createdAt: now,
+        isMock: true,
+      };
+      const selfPlayer: RemotePlayer = {
+        uid: user.uid,
+        name: user.displayName,
+        photoURL: user.photoURL,
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        vehicleId: null,
+        lastSeen: now,
+        isHost: true,
+      };
+      this.updateSnapshot({
+        mode: 'mock',
+        room: mockRoom,
+        players: [selfPlayer],
+        vehicles: {},
+        messages: [
+          this.createLocalMessage('system', `Кімнату ${code} створено (офлайн-режим).`, null),
+        ],
+        connected: true,
+        busy: false,
+      });
+      return mockRoom;
+    }
+
+    try {
+      const roomRef = doc(db, 'rooms', code);
+      const roomData: RoomInfo = {
+        code,
+        hostUid: user.uid,
+        timeOfDay: initialTimeOfDay,
+        createdAt: now,
+        isMock: false,
+      };
+      await setDoc(roomRef, roomData);
+      await this.registerPlayerInRoom(code, user, true);
+      this.attachRoomListeners(code);
+      await this.pushSystemMessage(code, `${user.displayName} створив(ла) кімнату ${code}.`);
+      this.updateSnapshot({ room: roomData, connected: true, busy: false });
+      return roomData;
+    } catch (err) {
+      this.updateSnapshot({ busy: false, error: errorMessage(err) });
+      return null;
+    }
+  }
+
+  public async joinRoom(rawCode: string): Promise<RoomInfo | null> {
+    const code = normalizeRoomCode(rawCode);
+    if (code.length !== 6) {
+      this.updateSnapshot({ error: 'Введіть коректний 6-символьний код кімнати.' });
+      return null;
+    }
+
+    let user = this.snapshot.user;
+    if (!user) {
+      user = await this.signInWithGoogle();
+      if (!user) {
+        return null;
+      }
+    }
+
+    this.updateSnapshot({ busy: true, error: null });
+    const db = getFirestoreDb();
+    const now = Date.now();
+
+    if (!db || user.isMock) {
+      const mockRoom: RoomInfo = {
+        code,
+        hostUid: user.uid,
+        timeOfDay: this.snapshot.room?.timeOfDay ?? 'day',
+        createdAt: now,
+        isMock: true,
+      };
+      const selfPlayer: RemotePlayer = {
+        uid: user.uid,
+        name: user.displayName,
+        photoURL: user.photoURL,
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        vehicleId: null,
+        lastSeen: now,
+        isHost: false,
+      };
+      this.updateSnapshot({
+        mode: 'mock',
+        room: mockRoom,
+        players: [selfPlayer],
+        vehicles: {},
+        messages: [
+          this.createLocalMessage('system', `Ви приєдналися до кімнати ${code} (офлайн-режим).`, null),
+        ],
+        connected: true,
+        busy: false,
+      });
+      return mockRoom;
+    }
+
+    try {
+      const roomRef = doc(db, 'rooms', code);
+      const snap = await getDoc(roomRef);
+      if (!snap.exists()) {
+        this.updateSnapshot({ busy: false, error: `Кімнату ${code} не знайдено.` });
+        return null;
+      }
+      const data = snap.data() as Partial<RoomInfo>;
+      const roomInfo: RoomInfo = {
+        code,
+        hostUid: data.hostUid ?? user.uid,
+        timeOfDay: data.timeOfDay ?? 'day',
+        createdAt: data.createdAt ?? now,
+        isMock: false,
+      };
+      await this.registerPlayerInRoom(code, user, roomInfo.hostUid === user.uid);
+      this.attachRoomListeners(code);
+      await this.pushSystemMessage(code, `${user.displayName} приєднався(лася) до кімнати.`);
+      this.updateSnapshot({ room: roomInfo, connected: true, busy: false });
+      return roomInfo;
+    } catch (err) {
+      this.updateSnapshot({ busy: false, error: errorMessage(err) });
+      return null;
+    }
+  }
+
+  public async leaveRoom(): Promise<void> {
+    const { room, user } = this.snapshot;
+    this.detachRoomListeners();
+
+    const db = getFirestoreDb();
+    if (db && room && user && !room.isMock && !user.isMock) {
+      try {
+        await deleteDoc(doc(db, 'rooms', room.code, 'players', user.uid));
+        await this.pushSystemMessage(room.code, `${user.displayName} покинув(ла) кімнату.`);
+      } catch {
+        // Ignore cleanup errors on disconnect
+      }
+    }
+
+    this.updateSnapshot({
+      room: null,
+      players: [],
+      vehicles: {},
+      messages: [],
+      connected: false,
+    });
+  }
+
+  public async syncTimeOfDay(timeOfDay: TimeOfDayId): Promise<void> {
+    const { room } = this.snapshot;
+    if (!room) {
+      return;
+    }
+    this.updateSnapshot({ room: { ...room, timeOfDay } });
+
+    const db = getFirestoreDb();
+    if (!db || room.isMock) {
+      return;
+    }
+    try {
+      await updateDoc(doc(db, 'rooms', room.code), { timeOfDay });
+    } catch (err) {
+      this.updateSnapshot({ error: errorMessage(err) });
+    }
+  }
+
+  /**
+   * Attempts to acquire an exclusive driver lock on a vehicle inside the current room.
+   * Returns true if acquired (or already owned by current user), false if another player drives it.
+   */
+  public async tryAcquireVehicleLock(vehicleId: string): Promise<boolean> {
+    const { room, user, vehicles } = this.snapshot;
+    if (!room || !user) {
+      return true;
+    }
+
+    const db = getFirestoreDb();
+    const now = Date.now();
+    if (!db || room.isMock || user.isMock) {
+      const existing = vehicles[vehicleId];
+      if (existing && existing.driverUid && existing.driverUid !== user.uid) {
+        return false;
+      }
+      const nextVehicles: Record<string, SyncedVehicleState> = {
+        ...vehicles,
+        [vehicleId]: {
+          vehicleId,
+          x: existing?.x ?? 0,
+          y: existing?.y ?? 0,
+          z: existing?.z ?? 0,
+          yaw: existing?.yaw ?? 0,
+          speed: existing?.speed ?? 0,
+          driverUid: user.uid,
+          driverName: user.displayName,
+          updatedAt: now,
+        },
+      };
+      this.updateSnapshot({ vehicles: nextVehicles });
+      return true;
+    }
+
+    const vehicleRef = doc(db, 'rooms', room.code, 'vehicles', vehicleId);
+    try {
+      return await runTransaction(db, async (tx) => {
+        const snap = await tx.get(vehicleRef);
+        if (snap.exists()) {
+          const data = snap.data() as Partial<SyncedVehicleState>;
+          if (data.driverUid && data.driverUid !== user.uid) {
+            return false;
+          }
+          tx.update(vehicleRef, {
+            driverUid: user.uid,
+            driverName: user.displayName,
+            updatedAt: now,
+          });
+          return true;
+        }
+        tx.set(vehicleRef, {
+          vehicleId,
+          x: 0,
+          y: 0,
+          z: 0,
+          yaw: 0,
+          speed: 0,
+          driverUid: user.uid,
+          driverName: user.displayName,
+          updatedAt: now,
+        } satisfies SyncedVehicleState);
+        return true;
+      });
+    } catch (err) {
+      this.updateSnapshot({ error: errorMessage(err) });
+      return false;
+    }
+  }
+
+  public async releaseVehicleLock(vehicleId: string): Promise<void> {
+    const { room, user, vehicles } = this.snapshot;
+    if (!room || !user) {
+      return;
+    }
+
+    const existing = vehicles[vehicleId];
+    const db = getFirestoreDb();
+    if (!db || room.isMock || user.isMock) {
+      if (existing && (!existing.driverUid || existing.driverUid === user.uid)) {
+        this.updateSnapshot({
+          vehicles: {
+            ...vehicles,
+            [vehicleId]: {
+              ...existing,
+              driverUid: null,
+              driverName: null,
+              updatedAt: Date.now(),
+            },
+          },
+        });
+      }
+      return;
+    }
+
+    const vehicleRef = doc(db, 'rooms', room.code, 'vehicles', vehicleId);
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(vehicleRef);
+        if (!snap.exists()) {
+          return;
+        }
+        const data = snap.data() as Partial<SyncedVehicleState>;
+        if (data.driverUid === user.uid) {
+          tx.update(vehicleRef, {
+            driverUid: null,
+            driverName: null,
+            updatedAt: Date.now(),
+          });
+        }
+      });
+    } catch {
+      // Ignore transient release errors
+    }
+  }
+
+  public async updatePlayerState(state: {
+    x: number;
+    y?: number;
+    z: number;
+    yaw?: number;
+    vehicleId: string | null;
+  }): Promise<void> {
+    const { room, user } = this.snapshot;
+    if (!room || !user) {
+      return;
+    }
+
+    const now = Date.now();
+    const db = getFirestoreDb();
+    if (!db || room.isMock || user.isMock) {
+      const players = this.snapshot.players.map((p) =>
+        p.uid === user.uid
+          ? {
+              ...p,
+              x: state.x,
+              y: state.y ?? p.y,
+              z: state.z,
+              yaw: state.yaw ?? p.yaw,
+              vehicleId: state.vehicleId,
+              lastSeen: now,
+            }
+          : p,
+      );
+      this.updateSnapshot({ players });
+      return;
+    }
+
+    try {
+      await setDoc(
+        doc(db, 'rooms', room.code, 'players', user.uid),
+        {
+          uid: user.uid,
+          name: user.displayName,
+          photoURL: user.photoURL,
+          x: state.x,
+          y: state.y ?? 0,
+          z: state.z,
+          yaw: state.yaw ?? 0,
+          vehicleId: state.vehicleId,
+          lastSeen: now,
+          isHost: room.hostUid === user.uid,
+        } satisfies RemotePlayer,
+        { merge: true },
+      );
+    } catch {
+      // Throttle/ignore silent sync failures
+    }
+  }
+
+  public async updateVehicleState(state: {
+    vehicleId: string;
+    x: number;
+    y?: number;
+    z: number;
+    yaw: number;
+    speed: number;
+  }): Promise<void> {
+    const { room, user, vehicles } = this.snapshot;
+    if (!room || !user) {
+      return;
+    }
+
+    const now = Date.now();
+    const payload: SyncedVehicleState = {
+      vehicleId: state.vehicleId,
+      x: state.x,
+      y: state.y ?? 0,
+      z: state.z,
+      yaw: state.yaw,
+      speed: state.speed,
+      driverUid: user.uid,
+      driverName: user.displayName,
+      updatedAt: now,
+    };
+
+    const db = getFirestoreDb();
+    if (!db || room.isMock || user.isMock) {
+      this.updateSnapshot({
+        vehicles: { ...vehicles, [state.vehicleId]: payload },
+      });
+      return;
+    }
+
+    try {
+      await setDoc(doc(db, 'rooms', room.code, 'vehicles', state.vehicleId), payload, {
+        merge: true,
+      });
+    } catch {
+      // Ignore transient sync errors
+    }
+  }
+
+  public async sendChatMessage(rawText: string): Promise<void> {
+    const text = rawText.trim().slice(0, 280);
+    if (!text) {
+      return;
+    }
+    await this.sendMessageInternal('text', text, null);
+  }
+
+  public async sendEmojiReaction(emoji: string, label?: string): Promise<void> {
+    const text = label?.trim() || emoji;
+    await this.sendMessageInternal('emoji', text, emoji);
+  }
+
+  public dispose(): void {
+    this.detachRoomListeners();
+    if (this.unsubAuth) {
+      this.unsubAuth();
+      this.unsubAuth = null;
+    }
+    this.listeners.clear();
+  }
+
+  private async sendMessageInternal(
+    kind: ChatMessageKind,
+    text: string,
+    emoji: string | null,
+  ): Promise<void> {
+    const { room, user } = this.snapshot;
+    if (!user) {
+      return;
+    }
+
+    const db = getFirestoreDb();
+    if (!room || !db || room.isMock || user.isMock) {
+      const msg = this.createLocalMessage(kind, text, emoji, user);
+      this.updateSnapshot({ messages: [...this.snapshot.messages.slice(-79), msg] });
+      return;
+    }
+
+    try {
+      await addDoc(collection(db, 'rooms', room.code, 'messages'), {
+        senderUid: user.uid,
+        senderName: user.displayName,
+        senderPhoto: user.photoURL,
+        text,
+        emoji,
+        kind,
+        createdAt: Date.now(),
+      });
+    } catch (err) {
+      this.updateSnapshot({ error: errorMessage(err) });
+    }
+  }
+
+  private createLocalMessage(
+    kind: ChatMessageKind,
+    text: string,
+    emoji: string | null,
+    sender?: MultiplayerUser,
+  ): ChatMessage {
+    const id = `local_${this.mockMsgCounter++}`;
+    return {
+      id,
+      senderUid: sender?.uid ?? 'system',
+      senderName: sender?.displayName ?? 'Система',
+      senderPhoto: sender?.photoURL ?? null,
+      text,
+      emoji,
+      kind,
+      createdAt: Date.now(),
+    };
+  }
+
+  private async pushSystemMessage(roomCode: string, text: string): Promise<void> {
+    const db = getFirestoreDb();
+    if (!db) {
+      return;
+    }
+    try {
+      await addDoc(collection(db, 'rooms', roomCode, 'messages'), {
+        senderUid: 'system',
+        senderName: 'Система',
+        senderPhoto: null,
+        text,
+        emoji: null,
+        kind: 'system',
+        createdAt: Date.now(),
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  private async registerPlayerInRoom(
+    roomCode: string,
+    user: MultiplayerUser,
+    isHost: boolean,
+  ): Promise<void> {
+    const db = getFirestoreDb();
+    if (!db) {
+      return;
+    }
+    const player: RemotePlayer = {
+      uid: user.uid,
+      name: user.displayName,
+      photoURL: user.photoURL,
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      vehicleId: null,
+      lastSeen: Date.now(),
+      isHost,
+    };
+    await setDoc(doc(db, 'rooms', roomCode, 'players', user.uid), player, { merge: true });
+  }
+
+  private attachRoomListeners(roomCode: string): void {
+    this.detachRoomListeners();
+    const db = getFirestoreDb();
+    if (!db) {
+      return;
+    }
+
+    this.unsubRoom = onSnapshot(doc(db, 'rooms', roomCode), (snap) => {
+      if (!snap.exists()) {
+        return;
+      }
+      const data = snap.data() as Partial<RoomInfo>;
+      const current = this.snapshot.room;
+      if (!current) {
+        return;
+      }
+      this.updateSnapshot({
+        room: {
+          ...current,
+          hostUid: data.hostUid ?? current.hostUid,
+          timeOfDay: data.timeOfDay ?? current.timeOfDay,
+        },
+      });
+    });
+
+    this.unsubPlayers = onSnapshot(collection(db, 'rooms', roomCode, 'players'), (snap) => {
+      const now = Date.now();
+      const players: RemotePlayer[] = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data() as Partial<RemotePlayer>;
+        const lastSeen = data.lastSeen ?? now;
+        if (now - lastSeen <= PLAYER_STALE_MS || docSnap.id === this.snapshot.user?.uid) {
+          players.push({
+            uid: docSnap.id,
+            name: data.name ?? 'Фермер',
+            photoURL: data.photoURL ?? null,
+            x: data.x ?? 0,
+            y: data.y ?? 0,
+            z: data.z ?? 0,
+            yaw: data.yaw ?? 0,
+            vehicleId: data.vehicleId ?? null,
+            lastSeen,
+            isHost: Boolean(data.isHost),
+          });
+        }
+      });
+      this.updateSnapshot({ players });
+    });
+
+    this.unsubVehicles = onSnapshot(collection(db, 'rooms', roomCode, 'vehicles'), (snap) => {
+      const vehicles: Record<string, SyncedVehicleState> = {};
+      snap.forEach((docSnap) => {
+        const data = docSnap.data() as Partial<SyncedVehicleState>;
+        vehicles[docSnap.id] = {
+          vehicleId: docSnap.id,
+          x: data.x ?? 0,
+          y: data.y ?? 0,
+          z: data.z ?? 0,
+          yaw: data.yaw ?? 0,
+          speed: data.speed ?? 0,
+          driverUid: data.driverUid ?? null,
+          driverName: data.driverName ?? null,
+          updatedAt: data.updatedAt ?? Date.now(),
+        };
+      });
+      this.updateSnapshot({ vehicles });
+    });
+
+    const messagesQuery = query(
+      collection(db, 'rooms', roomCode, 'messages'),
+      orderBy('createdAt', 'desc'),
+      limit(60),
+    );
+    this.unsubMessages = onSnapshot(messagesQuery, (snap) => {
+      const messages: ChatMessage[] = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data() as Partial<ChatMessage>;
+        messages.push({
+          id: docSnap.id,
+          senderUid: data.senderUid ?? 'system',
+          senderName: data.senderName ?? 'Фермер',
+          senderPhoto: data.senderPhoto ?? null,
+          text: data.text ?? '',
+          emoji: data.emoji ?? null,
+          kind: data.kind ?? 'text',
+          createdAt: data.createdAt ?? Date.now(),
+        });
+      });
+      messages.reverse();
+      this.updateSnapshot({ messages });
+    });
+
+    this.heartbeatTimer = setInterval(() => {
+      const { room, user } = this.snapshot;
+      if (!room || !user || room.isMock || user.isMock) {
+        return;
+      }
+      void setDoc(
+        doc(db, 'rooms', room.code, 'players', user.uid),
+        { lastSeen: Date.now() },
+        { merge: true },
+      ).catch(() => undefined);
+    }, HEARTBEAT_INTERVAL_MS);
+  }
+
+  private detachRoomListeners(): void {
+    this.unsubRoom?.();
+    this.unsubRoom = null;
+    this.unsubPlayers?.();
+    this.unsubPlayers = null;
+    this.unsubVehicles?.();
+    this.unsubVehicles = null;
+    this.unsubMessages?.();
+    this.unsubMessages = null;
+    if (this.heartbeatTimer !== null) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  private updateSnapshot(patch: Partial<MultiplayerSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...patch };
+    for (const listener of this.listeners) {
+      listener(this.snapshot);
+    }
+  }
+}
+
+export const multiplayerClient = new MultiplayerClient();
+
+export function useMultiplayer(client: MultiplayerClient = multiplayerClient): {
+  snapshot: MultiplayerSnapshot;
+  client: MultiplayerClient;
+} {
+  const [snapshot, setSnapshot] = useState<MultiplayerSnapshot>(() => client.getSnapshot());
+
+  useEffect(() => {
+    return client.subscribe(setSnapshot);
+  }, [client]);
+
+  return { snapshot, client };
+}

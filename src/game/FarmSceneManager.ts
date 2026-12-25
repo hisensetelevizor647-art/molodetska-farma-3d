@@ -47,6 +47,7 @@ import { buildFreightTrain, type FreightTrainRig } from '../vehicles/buildTrain'
 import { buildTillageImplement, type TillageImplementRig } from '../tractor/buildTillageImplements';
 import { loadSavedLanguage, TRANSLATIONS } from './i18n';
 import { FarmAudioEngine } from './audio';
+import type { RemotePlayer } from './multiplayer';
 import { startGlbPreload } from './preloadGlbModels';
 import {
   CROP_CATALOG,
@@ -167,6 +168,19 @@ interface EjectedNpcActor {
   yaw: number;
   fleeYaw: number;
   walkDist: number;
+}
+
+function detectMobileDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.location.search.includes('mobile=1')) return true;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (/MolodetskaFarmaApp|Android|iPhone|iPad|iPod|Mobile|;\s*wv\)|WebView/i.test(ua)) {
+    return true;
+  }
+  const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const touchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+  const narrowViewport = Math.min(window.innerWidth || 0, window.innerHeight || 0) <= 768;
+  return coarsePointer && (touchPoints > 0 || narrowViewport);
 }
 
 function detectSoftwareWebGL(): boolean {
@@ -495,6 +509,7 @@ export class FarmSceneManager {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private isSoftwareGl: boolean;
+  private isMobileDevice: boolean;
   /** True on phones / the Android APK / software GL — enables aggressive perf scaling. */
   private lowEndGl = false;
 
@@ -507,6 +522,17 @@ export class FarmSceneManager {
   // Playable GTA-style Farmer (starts seated in Combine Harvester in front of golden wheat Field #1!)
   private farmerRig: FarmerRig;
   private farmerPose: FarmerPose;
+  private remotePlayerActors = new Map<
+    string,
+    {
+      group: THREE.Group;
+      bodyMesh: THREE.Mesh;
+      headMesh: THREE.Mesh;
+      sprite: THREE.Sprite;
+      texture: THREE.CanvasTexture;
+      labelKey: string;
+    }
+  >();
   private playerMode: PlayerControlMode = 'driving';
   private enterExitTimer = 0;
   private enterStartX = 0;
@@ -714,18 +740,19 @@ export class FarmSceneManager {
     const isNativeMobile =
       isMobileQuery ||
       (typeof navigator !== 'undefined' && navigator.userAgent.includes('MolodetskaFarmaApp'));
+    this.isMobileDevice = isNativeMobile || detectMobileDevice();
     const isTouchLike =
       typeof window !== 'undefined' &&
-      (isNativeMobile ||
+      (this.isMobileDevice ||
         (window.matchMedia?.('(pointer: coarse)').matches ?? false) ||
         navigator.maxTouchPoints > 0);
-    const lightweightGl = this.isSoftwareGl || isNativeMobile;
+    const lightweightGl = this.isSoftwareGl || isNativeMobile || this.isMobileDevice;
     this.lowEndGl = lightweightGl;
 
     try {
       this.renderer = new THREE.WebGLRenderer({
         antialias: !lightweightGl,
-        powerPreference: isNativeMobile ? 'default' : 'high-performance',
+        powerPreference: this.isMobileDevice ? 'default' : 'high-performance',
         preserveDrawingBuffer: this.isSoftwareGl,
         failIfMajorPerformanceCaveat: false,
       });
@@ -738,9 +765,13 @@ export class FarmSceneManager {
     }
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = isNativeMobile ? 1.28 : 1.12;
+    this.renderer.toneMappingExposure = this.isMobileDevice ? 1.28 : 1.12;
     this.renderer.setPixelRatio(
-      lightweightGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.15 : 1.25),
+      this.isSoftwareGl || isNativeMobile
+        ? 1
+        : this.isMobileDevice
+          ? Math.min(window.devicePixelRatio || 1, 1.5)
+          : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.15 : 1.25),
     );
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !lightweightGl;
@@ -916,9 +947,21 @@ export class FarmSceneManager {
 
     // Warm every GLB template cache in the background, one model at a time,
     // so all vehicles/trees/crops spawn COMPLETE instead of half-loaded placeholders.
+    // On mobile, defer slightly longer and increase inter-model gap to avoid OOM spikes.
     window.setTimeout(
-      () => startGlbPreload({ gapMs: this.lowEndGl ? 240 : 50 }),
-      400,
+      () => {
+        try {
+          const maybePromise: unknown = startGlbPreload({ gapMs: this.lowEndGl ? 320 : 50 });
+          if (maybePromise && typeof (maybePromise as Promise<unknown>).catch === 'function') {
+            (maybePromise as Promise<unknown>).catch((err) => {
+              console.warn('[FarmSceneManager] GLB preload error:', err);
+            });
+          }
+        } catch (err) {
+          console.warn('[FarmSceneManager] GLB preload failed:', err);
+        }
+      },
+      this.lowEndGl ? 1000 : 400,
     );
   }
 
@@ -1356,9 +1399,9 @@ export class FarmSceneManager {
   }
 
   private spawnHighwayTraffic() {
-    // On phones / weak GPUs keep roughly half of the ambient AI traffic so the
-    // scene stays smooth and GLB models finish loading instead of flooding the parser.
-    const keepTrafficIdx = (idx: number) => !this.lowEndGl || idx % 2 === 0;
+    // On phones / weak GPUs keep ~1/3 of the ambient AI traffic so roads stay lively
+    // without saturating memory or stalling GLB model streaming in Android WebView.
+    const keepTrafficIdx = (idx: number) => !this.lowEndGl || idx % 3 === 0;
     this.highwayTotalLen = sampleHighwayLoop(HIGHWAY_LOOP_WAYPOINTS, 0).totalLength;
     this.cityLoopTotalLen = sampleHighwayLoop(CITY_TRAFFIC_LOOP, 0).totalLength;
     this.cityInnerLoopTotalLen = sampleHighwayLoop(CITY_INNER_LOOP, 0).totalLength;
@@ -1791,6 +1834,8 @@ export class FarmSceneManager {
     };
 
     for (let idx = 0; idx < workerSpecs.length; idx++) {
+      // On mobile / weak GPUs keep half of the NPC field workers to reduce draw calls and memory.
+      if (this.lowEndGl && idx % 2 === 1) continue;
       const sp = workerSpecs[idx];
       // Do not respawn an NPC field machine that the player already hijacked into their saved fleet!
       if (this.hijackedWorkerIds.has(sp.id) && this.hijackedWorkerIds.size < 9) {
@@ -8913,6 +8958,140 @@ export class FarmSceneManager {
     }
   }
 
+  public getLocalPlayerState(): {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    vehicleId: string | null;
+  } {
+    if (this.playerMode === 'driving') {
+      const av = this.getActiveVehicle();
+      return {
+        x: av.pose.x,
+        y: groundHeightAt(av.pose.x, av.pose.z),
+        z: av.pose.z,
+        yaw: av.pose.yaw,
+        vehicleId: av.id,
+      };
+    }
+    return {
+      x: this.farmerPose.x,
+      y: groundHeightAt(this.farmerPose.x, this.farmerPose.z),
+      z: this.farmerPose.z,
+      yaw: this.farmerPose.yaw,
+      vehicleId: null,
+    };
+  }
+
+  private createRemoteNameplateTexture(label: string): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = 'bold 40px sans-serif';
+      const metrics = ctx.measureText(label);
+      const padX = 28;
+      const boxW = Math.min(canvas.width - 16, Math.max(180, metrics.width + padX * 2));
+      const boxH = 74;
+      const bx = (canvas.width - boxW) * 0.5;
+      const by = (canvas.height - boxH) * 0.5;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 18);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, canvas.width * 0.5, canvas.height * 0.5 + 2, boxW - 24);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  private disposeRemotePlayerActor(actor: {
+    group: THREE.Group;
+    bodyMesh: THREE.Mesh;
+    headMesh: THREE.Mesh;
+    sprite: THREE.Sprite;
+    texture: THREE.CanvasTexture;
+  }): void {
+    this.scene.remove(actor.group);
+    actor.bodyMesh.geometry.dispose();
+    (actor.bodyMesh.material as THREE.Material).dispose();
+    actor.headMesh.geometry.dispose();
+    (actor.headMesh.material as THREE.Material).dispose();
+    actor.texture.dispose();
+    actor.sprite.material.dispose();
+  }
+
+  public syncRemotePlayers(players: RemotePlayer[], localUid?: string | null): void {
+    const activeIds = new Set<string>();
+    for (const p of players) {
+      if (localUid && p.uid === localUid) continue;
+      activeIds.add(p.uid);
+
+      const labelText = p.vehicleId ? `🚜 ${p.name} · ${p.vehicleId}` : p.name;
+      let actor = this.remotePlayerActors.get(p.uid);
+      if (!actor) {
+        const group = new THREE.Group();
+        const bodyMesh = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.32, 0.95, 6, 10),
+          new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.7 }),
+        );
+        bodyMesh.position.y = 0.8;
+        const headMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 12, 12),
+          new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 }),
+        );
+        headMesh.position.y = 1.62;
+
+        const texture = this.createRemoteNameplateTexture(labelText);
+        const spriteMat = new THREE.SpriteMaterial({
+          map: texture,
+          transparent: true,
+          depthTest: false,
+        });
+        const sprite = new THREE.Sprite(spriteMat);
+        sprite.scale.set(4.2, 1.05, 1);
+        sprite.position.y = 2.65;
+
+        group.add(bodyMesh, headMesh, sprite);
+        this.scene.add(group);
+        actor = { group, bodyMesh, headMesh, sprite, texture, labelKey: labelText };
+        this.remotePlayerActors.set(p.uid, actor);
+      } else if (actor.labelKey !== labelText) {
+        actor.texture.dispose();
+        const nextTex = this.createRemoteNameplateTexture(labelText);
+        actor.texture = nextTex;
+        actor.sprite.material.map = nextTex;
+        actor.sprite.material.needsUpdate = true;
+        actor.labelKey = labelText;
+      }
+
+      const inVehicle = Boolean(p.vehicleId);
+      actor.bodyMesh.visible = !inVehicle;
+      actor.headMesh.visible = !inVehicle;
+      actor.sprite.position.y = inVehicle ? 3.8 : 2.65;
+      actor.group.position.set(p.x, p.y, p.z);
+      actor.group.rotation.y = p.yaw;
+    }
+
+    for (const [uid, actor] of this.remotePlayerActors.entries()) {
+      if (!activeIds.has(uid)) {
+        this.disposeRemotePlayerActor(actor);
+        this.remotePlayerActors.delete(uid);
+      }
+    }
+  }
+
   public dispose() {
     this.saveGameState(false);
     this.disposed = true;
@@ -8982,6 +9161,10 @@ export class FarmSceneManager {
       nt.rig.dispose();
     }
 
+    for (const actor of this.remotePlayerActors.values()) {
+      this.disposeRemotePlayerActor(actor);
+    }
+    this.remotePlayerActors.clear();
     this.audio.dispose();
     this.farmerRig.dispose();
     this.cityPedestrians.dispose();

@@ -1,0 +1,94 @@
+import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, type Auth } from 'firebase/auth';
+import { getFirestore, type Firestore } from 'firebase/firestore';
+
+export const FIREBASE_ENV_KEYS = [
+  'VITE_FIREBASE_API_KEY',
+  'VITE_FIREBASE_AUTH_DOMAIN',
+  'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_APP_ID',
+] as const;
+
+export interface FirebaseEnvConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId: string;
+  measurementId?: string;
+}
+
+function readEnv(key: string): string {
+  const value = (import.meta.env as Record<string, string | undefined>)[key];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+export function getMissingFirebaseEnvKeys(): string[] {
+  return FIREBASE_ENV_KEYS.filter((key) => !readEnv(key));
+}
+
+export function isFirebaseConfigured(): boolean {
+  return getMissingFirebaseEnvKeys().length === 0;
+}
+
+export function getFirebaseConfig(): FirebaseEnvConfig | null {
+  if (!isFirebaseConfigured()) {
+    return null;
+  }
+
+  const storageBucket = readEnv('VITE_FIREBASE_STORAGE_BUCKET');
+  const messagingSenderId = readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID');
+  const measurementId = readEnv('VITE_FIREBASE_MEASUREMENT_ID');
+
+  return {
+    apiKey: readEnv('VITE_FIREBASE_API_KEY'),
+    authDomain: readEnv('VITE_FIREBASE_AUTH_DOMAIN'),
+    projectId: readEnv('VITE_FIREBASE_PROJECT_ID'),
+    appId: readEnv('VITE_FIREBASE_APP_ID'),
+    ...(storageBucket ? { storageBucket } : {}),
+    ...(messagingSenderId ? { messagingSenderId } : {}),
+    ...(measurementId ? { measurementId } : {}),
+  };
+}
+
+let cachedApp: FirebaseApp | null = null;
+let cachedAuth: Auth | null = null;
+let cachedDb: Firestore | null = null;
+
+export function getFirebaseApp(): FirebaseApp | null {
+  if (!isFirebaseConfigured()) {
+    return null;
+  }
+  if (cachedApp) {
+    return cachedApp;
+  }
+  const config = getFirebaseConfig();
+  if (!config) {
+    return null;
+  }
+  cachedApp = getApps().length > 0 ? getApp() : initializeApp(config);
+  return cachedApp;
+}
+
+export function getFirebaseAuth(): Auth | null {
+  const app = getFirebaseApp();
+  if (!app) {
+    return null;
+  }
+  if (!cachedAuth) {
+    cachedAuth = getAuth(app);
+  }
+  return cachedAuth;
+}
+
+export function getFirestoreDb(): Firestore | null {
+  const app = getFirebaseApp();
+  if (!app) {
+    return null;
+  }
+  if (!cachedDb) {
+    cachedDb = getFirestore(app);
+  }
+  return cachedDb;
+}

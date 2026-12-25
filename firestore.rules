@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: rooms/{code}
+    // Document ID: 6-character uppercase alphanumeric room code
+    // Fields:
+    //   - code: string (required, immutable, length == 6, matches doc ID)
+    //   - hostUid: string (required, immutable, matches creator auth.uid)
+    //   - timeOfDay: string (required, 1..20 chars)
+    //   - createdAt: number (required, immutable, > 0)
+    //   - isMock: bool (optional, immutable, must be false in Firestore)
+    //
+    // Subcollection: rooms/{code}/players/{uid}
+    // Document ID: Firebase Auth UID
+    // Fields:
+    //   - uid: string (required, immutable, matches doc ID)
+    //   - name: string (required, 1..80 chars)
+    //   - photoURL: string (optional/nullable, http(s) URL, <= 512 chars)
+    //   - x: number (required)
+    //   - y: number (required)
+    //   - z: number (required)
+    //   - yaw: number (required)
+    //   - vehicleId: string (nullable, 1..64 chars)
+    //   - lastSeen: number (required, > 0)
+    //   - isHost: bool (required)
+    //
+    // Subcollection: rooms/{code}/vehicles/{vehicleId}
+    // Document ID: vehicle identifier (1..64 chars)
+    // Fields:
+    //   - vehicleId: string (required, immutable, matches doc ID)
+    //   - x: number (required)
+    //   - y: number (required)
+    //   - z: number (required)
+    //   - yaw: number (required)
+    //   - speed: number (required)
+    //   - driverUid: string (nullable, 1..128 chars; exclusive driver lock)
+    //   - driverName: string (nullable, 1..80 chars)
+    //   - updatedAt: number (required, > 0)
+    //
+    // Subcollection: rooms/{code}/messages/{msgId}
+    // Document ID: auto-generated
+    // Fields:
+    //   - senderUid: string (required, auth.uid for text/emoji, 'system' for system)
+    //   - senderName: string (required, 1..80 chars)
+    //   - senderPhoto: string (nullable, http(s) URL, <= 512 chars)
+    //   - text: string (required, 1..280 chars)
+    //   - emoji: string (nullable, 1..16 chars)
+    //   - kind: string (required, one of 'text', 'emoji', 'system')
+    //   - createdAt: number (required, > 0)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 512 &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidNullableUrl(val) {
+      return val == null || isValidUrl(val);
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    // ===============================================================
+    // Domain Validators (used in both create and update)
+    // ===============================================================
+
+    function isValidRoom(data, code) {
+      return hasOnlyAllowedFields(['code', 'hostUid', 'timeOfDay', 'createdAt', 'isMock']) &&
+        hasRequiredFields(['code', 'hostUid', 'timeOfDay', 'createdAt']) &&
+        data.code is string && data.code == code && isValidRoomCode(data.code) &&
+        data.hostUid is string && data.hostUid.size() > 0 && data.hostUid.size() <= 128 &&
+        data.timeOfDay is string && data.timeOfDay.size() >= 1 && data.timeOfDay.size() <= 20 &&
+        data.createdAt is number && data.createdAt > 0 &&
+        (!('isMock' in data) || data.isMock == false);
+    }
+
+    function isValidPlayer(data, uid) {
+      return hasOnlyAllowedFields([
+          'uid', 'name', 'photoURL', 'x', 'y', 'z', 'yaw',
+          'vehicleId', 'lastSeen', 'isHost'
+        ]) &&
+        hasRequiredFields([
+          'uid', 'name', 'photoURL', 'x', 'y', 'z', 'yaw',
+          'vehicleId', 'lastSeen', 'isHost'
+        ]) &&
+        data.uid is string && data.uid == uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isValidNullableUrl(data.photoURL) &&
+        data.x is number &&
+        data.y is number &&
+        data.z is number &&
+        data.yaw is number &&
+        (data.vehicleId == null || (data.vehicleId is string && data.vehicleId.size() >= 1 && data.vehicleId.size() <= 64)) &&
+        data.lastSeen is number && data.lastSeen > 0 &&
+        data.isHost is bool;
+    }
+
+    function isValidVehicle(data, vehicleId) {
+      return hasOnlyAllowedFields([
+          'vehicleId', 'x', 'y', 'z', 'yaw', 'speed',
+          'driverUid', 'driverName', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'vehicleId', 'x', 'y', 'z', 'yaw', 'speed',
+          'driverUid', 'driverName', 'updatedAt'
+        ]) &&
+        data.vehicleId is string && data.vehicleId == vehicleId &&
+        data.vehicleId.size() >= 1 && data.vehicleId.size() <= 64 &&
+        data.x is number &&
+        data.y is number &&
+        data.z is number &&
+        data.yaw is number &&
+        data.speed is number &&
+        (data.driverUid == null || (data.driverUid is string && data.driverUid.size() >= 1 && data.driverUid.size() <= 128)) &&
+        (data.driverName == null || (data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 80)) &&
+        data.updatedAt is number && data.updatedAt > 0;
+    }
+
+    function isValidMessage(data) {
+      return hasOnlyAllowedFields([
+          'senderUid', 'senderName', 'senderPhoto',
+          'text', 'emoji', 'kind', 'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'senderUid', 'senderName', 'senderPhoto',
+          'text', 'emoji', 'kind', 'createdAt'
+        ]) &&
+        data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        isValidNullableUrl(data.senderPhoto) &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 280 &&
+        (data.emoji == null || (data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16)) &&
+        data.kind in ['text', 'emoji', 'system'] &&
+        data.createdAt is number && data.createdAt > 0;
+    }
+
+    // ===============================================================
+    // Rooms
+    // ===============================================================
+
+    match /rooms/{code} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isValidRoom(request.resource.data, code) &&
+        request.resource.data.hostUid == request.auth.uid;
+
+      // Any authenticated player in the room can sync timeOfDay;
+      // core room identity fields remain immutable.
+      allow update: if isAuthenticated() &&
+        isValidRoom(request.resource.data, code) &&
+        areImmutableFieldsUnchanged(['code', 'hostUid', 'createdAt', 'isMock']);
+
+      allow delete: if isAuthenticated() &&
+        resource.data.hostUid == request.auth.uid;
+
+      // -------------------------------------------------------------
+      // Players
+      // -------------------------------------------------------------
+      match /players/{uid} {
+        allow read: if isAuthenticated();
+
+        allow create: if isOwner(uid) &&
+          isValidPlayer(request.resource.data, uid);
+
+        allow update: if isOwner(uid) &&
+          isValidPlayer(request.resource.data, uid) &&
+          areImmutableFieldsUnchanged(['uid']);
+
+        allow delete: if isOwner(uid);
+      }
+
+      // -------------------------------------------------------------
+      // Vehicles (with exclusive driver lock)
+      // -------------------------------------------------------------
+      match /vehicles/{vehicleId} {
+        allow read: if isAuthenticated();
+
+        allow create: if isAuthenticated() &&
+          isValidVehicle(request.resource.data, vehicleId) &&
+          (request.resource.data.driverUid == null ||
+           request.resource.data.driverUid == request.auth.uid);
+
+        // Enforce exclusive driver lock: a player can only update/claim
+        // a vehicle if it is currently unlocked or already locked by them,
+        // and they can only leave it unlocked or locked by themselves.
+        allow update: if isAuthenticated() &&
+          isValidVehicle(request.resource.data, vehicleId) &&
+          areImmutableFieldsUnchanged(['vehicleId']) &&
+          (resource.data.driverUid == null ||
+           resource.data.driverUid == request.auth.uid) &&
+          (request.resource.data.driverUid == null ||
+           request.resource.data.driverUid == request.auth.uid);
+
+        allow delete: if false;
+      }
+
+      // -------------------------------------------------------------
+      // Chat Messages
+      // -------------------------------------------------------------
+      match /messages/{msgId} {
+        allow read: if isAuthenticated();
+
+        allow create: if isAuthenticated() &&
+          isValidMessage(request.resource.data) &&
+          ((request.resource.data.kind != 'system' &&
+            request.resource.data.senderUid == request.auth.uid) ||
+           (request.resource.data.kind == 'system' &&
+            request.resource.data.senderUid == 'system'));
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -21,6 +21,7 @@ import {
 import { MAP_FIELDS } from './game/mapLayout';
 import { RAIL_NETWORK_STATIONS } from './game/railNetwork';
 import { FarmSceneManager } from './game/FarmSceneManager';
+import { multiplayerClient, useMultiplayer } from './game/multiplayer';
 import type { HudSnapshot } from './game/types';
 
 // Lazy-load heavy modals for fast initial bundle startup!
@@ -181,8 +182,30 @@ const INITIAL_HUD: HudSnapshot = {
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement>(null);
   const managerRef = useRef<FarmSceneManager | null>(null);
+  const { snapshot: mpSnapshot } = useMultiplayer(multiplayerClient);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+
+  useEffect(() => {
+    const manager = managerRef.current;
+    if (!manager) return;
+    if (hud.phase === 'playing' && mpSnapshot.room) {
+      manager.syncRemotePlayers(mpSnapshot.players, mpSnapshot.user?.uid ?? null);
+    } else {
+      manager.syncRemotePlayers([], null);
+    }
+  }, [hud.phase, mpSnapshot.room, mpSnapshot.players, mpSnapshot.user?.uid]);
+
+  useEffect(() => {
+    if (hud.phase !== 'playing' || !mpSnapshot.room || !mpSnapshot.user) return;
+    const interval = window.setInterval(() => {
+      const manager = managerRef.current;
+      if (!manager) return;
+      const localState = manager.getLocalPlayerState();
+      void multiplayerClient.updatePlayerState(localState);
+    }, 250);
+    return () => window.clearInterval(interval);
+  }, [hud.phase, mpSnapshot.room?.code, mpSnapshot.user?.uid]);
   const [dockCollapsed, setDockCollapsed] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -424,6 +447,7 @@ export default function App() {
           onDeliverBalesDepot={() => managerRef.current?.deliverBalesToDepot()}
           onBuyField={(fieldId) => managerRef.current?.buyField(fieldId)}
           onTouchInput={(patch) => managerRef.current?.setTouchInput(patch)}
+          onRemoteTimeOfDayChange={(tod) => managerRef.current?.setTimeOfDay(tod)}
         />
       )}
 
