@@ -47,7 +47,7 @@ import { buildFreightTrain, type FreightTrainRig } from '../vehicles/buildTrain'
 import { buildTillageImplement, type TillageImplementRig } from '../tractor/buildTillageImplements';
 import { loadSavedLanguage, TRANSLATIONS } from './i18n';
 import { FarmAudioEngine } from './audio';
-import type { RemotePlayer, SyncedVehicleState } from './multiplayer';
+import type { NpcWorldState, RemotePlayer, SyncedNpcActor, SyncedVehicleState } from './multiplayer';
 import { optimizeSceneForMobileGpu } from './mobileGlbOptimizer';
 import { startGlbPreload } from './preloadGlbModels';
 import {
@@ -538,6 +538,9 @@ export class FarmSceneManager {
     }
   >();
   private remoteVehicleDrivers = new Map<string, { uid: string; name: string }>();
+  private isMultiplayerGuest = false;
+  private remoteNpcTrafficTargets = new Map<string, SyncedNpcActor>();
+  private remoteNpcWorkerTargets = new Map<string, SyncedNpcActor>();
   private lodFrameCounter = 0;
   private mobOptFrameCounter = 0;
   private exhaustSmokeTexture: THREE.CanvasTexture | null = null;
@@ -5863,30 +5866,49 @@ export class FarmSceneManager {
         t.distMeters += stepDist;
       }
 
-      const sample = this.sampleTrafficRoute(t.route, t.distMeters);
-      if (sample.finished) {
-        t.respawnCooldown = 1.6;
-        const rigRoot =
-          t.nivaRig?.root ?? t.zilRig?.root ?? t.kamazRig?.root ?? t.t25Rig?.root ?? t.additionalRig?.root;
-        if (rigRoot) rigRoot.visible = false;
-        if (t.attachedSemiTrailer) t.attachedSemiTrailer.rig.root.visible = false;
-        continue;
-      }
-
-      t.x = sample.x;
-      t.z = sample.z;
-      let tYawDiff = sample.yaw - t.yaw;
-      while (tYawDiff > Math.PI) tYawDiff -= Math.PI * 2;
-      while (tYawDiff < -Math.PI) tYawDiff += Math.PI * 2;
-      if (Math.abs(tYawDiff) > 1.8) {
-        t.yaw = sample.yaw;
+      let visualSteer = 0;
+      const remoteTrafficTarget =
+        this.isMultiplayerGuest && this.remoteNpcTrafficTargets.size > 0
+          ? this.remoteNpcTrafficTargets.get(`tr_${i}`)
+          : undefined;
+      if (remoteTrafficTarget) {
+        const alpha = Math.min(1, dt * 7);
+        t.x += (remoteTrafficTarget.x - t.x) * alpha;
+        t.z += (remoteTrafficTarget.z - t.z) * alpha;
+        let tYawDiff = remoteTrafficTarget.yaw - t.yaw;
+        while (tYawDiff > Math.PI) tYawDiff -= Math.PI * 2;
+        while (tYawDiff < -Math.PI) tYawDiff += Math.PI * 2;
+        t.yaw += tYawDiff * alpha;
+        t.speedMs = remoteTrafficTarget.speed;
+        visualSteer = Math.max(-0.5, Math.min(0.5, tYawDiff * 0.9));
+        const wr = DRIVE_SPECS[t.kind].wheelRadius;
+        t.wheelSpinRad = (t.wheelSpinRad + (t.speedMs * dt) / wr) % (Math.PI * 2);
       } else {
-        const turnRate = t.speedMs > 0.2 ? 4.2 : 0;
-        t.yaw += tYawDiff * (1 - Math.exp(-turnRate * dt));
+        const sample = this.sampleTrafficRoute(t.route, t.distMeters);
+        if (sample.finished) {
+          t.respawnCooldown = 1.6;
+          const rigRoot =
+            t.nivaRig?.root ?? t.zilRig?.root ?? t.kamazRig?.root ?? t.t25Rig?.root ?? t.additionalRig?.root;
+          if (rigRoot) rigRoot.visible = false;
+          if (t.attachedSemiTrailer) t.attachedSemiTrailer.rig.root.visible = false;
+          continue;
+        }
+
+        t.x = sample.x;
+        t.z = sample.z;
+        let tYawDiff = sample.yaw - t.yaw;
+        while (tYawDiff > Math.PI) tYawDiff -= Math.PI * 2;
+        while (tYawDiff < -Math.PI) tYawDiff += Math.PI * 2;
+        if (Math.abs(tYawDiff) > 1.8) {
+          t.yaw = sample.yaw;
+        } else {
+          const turnRate = t.speedMs > 0.2 ? 4.2 : 0;
+          t.yaw += tYawDiff * (1 - Math.exp(-turnRate * dt));
+        }
+        visualSteer = Math.max(-0.5, Math.min(0.5, tYawDiff * 0.9));
+        const wr = DRIVE_SPECS[t.kind].wheelRadius;
+        t.wheelSpinRad = (t.wheelSpinRad + stepDist / wr) % (Math.PI * 2);
       }
-      const visualSteer = Math.max(-0.5, Math.min(0.5, tYawDiff * 0.9));
-      const wr = DRIVE_SPECS[t.kind].wheelRadius;
-      t.wheelSpinRad = (t.wheelSpinRad + stepDist / wr) % (Math.PI * 2);
 
       // Hide smoothly deep inside mountain tunnel tubes (|z| > 696) OR when far from player to keep 60 FPS!
       const insideTunnelMouth = t.route !== 'loop' && Math.abs(t.z) > 696;
@@ -6013,43 +6035,61 @@ export class FarmSceneManager {
     const workerCullRadius = this.lowEndGl ? 225 : 380;
     let hydratedWorkerThisFrame = 0;
 
-    for (const w of this.fieldWorkers) {
+    for (let wi = 0; wi < this.fieldWorkers.length; wi++) {
+      const w = this.fieldWorkers[wi];
       // Gently pause when player or active car gets super close so GTA-style boarding [E] is effortless!
       const distPlayer = Math.hypot(playerX - w.x, playerZ - w.z);
-      const effectiveSpeed = distPlayer < 7.5 ? w.speedMs * 0.12 : w.speedMs;
-
-      const targetLaneX =
-        w.fieldX - w.halfW + (w.laneIndex / Math.max(1, w.laneCount - 1)) * (w.halfW * 2);
-      const stepZ = effectiveSpeed * dt * w.dir;
-      const nextZ = w.z + stepZ;
-
-      let targetYaw = w.dir > 0 ? 0 : Math.PI;
-      if (Math.abs(nextZ - w.fieldZ) >= w.halfL) {
-        // Reached headland -> turn onto next parallel furrow lane!
-        w.dir = w.dir > 0 ? -1 : 1;
-        w.laneIndex = (w.laneIndex + 1) % w.laneCount;
-        w.z = w.fieldZ + Math.sign(nextZ - w.fieldZ) * (w.halfL - 0.3);
-        targetYaw = w.dir > 0 ? 0 : Math.PI;
+      const remoteWorkerTarget =
+        this.isMultiplayerGuest && this.remoteNpcWorkerTargets.size > 0
+          ? this.remoteNpcWorkerTargets.get(`wk_${wi}`)
+          : undefined;
+      if (remoteWorkerTarget) {
+        const alpha = Math.min(1, dt * 7);
+        w.x += (remoteWorkerTarget.x - w.x) * alpha;
+        w.z += (remoteWorkerTarget.z - w.z) * alpha;
+        let yawDiff = remoteWorkerTarget.yaw - w.yaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        w.yaw += yawDiff * alpha;
+        w.steerAngle = Math.max(-0.42, Math.min(0.42, yawDiff * 0.85));
+        const wr = DRIVE_SPECS[w.kind].wheelRadius;
+        w.wheelSpinRad = (w.wheelSpinRad + (remoteWorkerTarget.speed * dt) / wr) % (Math.PI * 2);
       } else {
-        w.z = nextZ;
+        const effectiveSpeed = distPlayer < 7.5 ? w.speedMs * 0.12 : w.speedMs;
+
+        const targetLaneX =
+          w.fieldX - w.halfW + (w.laneIndex / Math.max(1, w.laneCount - 1)) * (w.halfW * 2);
+        const stepZ = effectiveSpeed * dt * w.dir;
+        const nextZ = w.z + stepZ;
+
+        let targetYaw = w.dir > 0 ? 0 : Math.PI;
+        if (Math.abs(nextZ - w.fieldZ) >= w.halfL) {
+          // Reached headland -> turn onto next parallel furrow lane!
+          w.dir = w.dir > 0 ? -1 : 1;
+          w.laneIndex = (w.laneIndex + 1) % w.laneCount;
+          w.z = w.fieldZ + Math.sign(nextZ - w.fieldZ) * (w.halfL - 0.3);
+          targetYaw = w.dir > 0 ? 0 : Math.PI;
+        } else {
+          w.z = nextZ;
+        }
+
+        // Smoothly steer laterally into target furrow lane
+        const dxLane = targetLaneX - w.x;
+        const lateralStep = Math.max(-effectiveSpeed * 0.7 * dt, Math.min(effectiveSpeed * 0.7 * dt, dxLane));
+        w.x += lateralStep;
+        if (Math.abs(dxLane) > 0.4) {
+          targetYaw = Math.atan2(dxLane, w.dir * 6.0);
+        }
+
+        let yawDiff = targetYaw - w.yaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        w.yaw += yawDiff * (1 - Math.exp(-3.5 * dt));
+        w.steerAngle = Math.max(-0.42, Math.min(0.42, yawDiff * 0.85));
+
+        const wr = DRIVE_SPECS[w.kind].wheelRadius;
+        w.wheelSpinRad = (w.wheelSpinRad + (effectiveSpeed * dt) / wr) % (Math.PI * 2);
       }
-
-      // Smoothly steer laterally into target furrow lane
-      const dxLane = targetLaneX - w.x;
-      const lateralStep = Math.max(-effectiveSpeed * 0.7 * dt, Math.min(effectiveSpeed * 0.7 * dt, dxLane));
-      w.x += lateralStep;
-      if (Math.abs(dxLane) > 0.4) {
-        targetYaw = Math.atan2(dxLane, w.dir * 6.0);
-      }
-
-      let yawDiff = targetYaw - w.yaw;
-      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      w.yaw += yawDiff * (1 - Math.exp(-3.5 * dt));
-      w.steerAngle = Math.max(-0.42, Math.min(0.42, yawDiff * 0.85));
-
-      const wr = DRIVE_SPECS[w.kind].wheelRadius;
-      w.wheelSpinRad = (w.wheelSpinRad + (effectiveSpeed * dt) / wr) % (Math.PI * 2);
 
       // Distance-cull 3D worker rigs & implements on far fields while keeping full map simulation!
       if (distPlayer > workerCullRadius) {
@@ -9255,6 +9295,37 @@ export class FarmSceneManager {
     actor.sprite.material.dispose();
   }
 
+  public getNpcWorldSnapshot(): { traffic: SyncedNpcActor[]; workers: SyncedNpcActor[] } {
+    const traffic: SyncedNpcActor[] = this.traffic.slice(0, 80).map((t, i) => ({
+      id: `tr_${i}`,
+      x: Math.round(t.x * 10) / 10,
+      z: Math.round(t.z * 10) / 10,
+      yaw: Math.round(t.yaw * 100) / 100,
+      speed: Math.round(t.speedMs * 10) / 10,
+    }));
+    const workers: SyncedNpcActor[] = this.fieldWorkers.slice(0, 40).map((w, i) => ({
+      id: `wk_${i}`,
+      x: Math.round(w.x * 10) / 10,
+      z: Math.round(w.z * 10) / 10,
+      yaw: Math.round(w.yaw * 100) / 100,
+      speed: Math.round(w.speedMs * 10) / 10,
+    }));
+    return { traffic, workers };
+  }
+
+  public syncRemoteNpcs(npcWorld: NpcWorldState | null, isGuest: boolean): void {
+    this.isMultiplayerGuest = Boolean(isGuest && npcWorld);
+    this.remoteNpcTrafficTargets.clear();
+    this.remoteNpcWorkerTargets.clear();
+    if (!npcWorld || !isGuest) return;
+    for (const actor of npcWorld.traffic) {
+      if (actor && actor.id) this.remoteNpcTrafficTargets.set(actor.id, actor);
+    }
+    for (const actor of npcWorld.workers) {
+      if (actor && actor.id) this.remoteNpcWorkerTargets.set(actor.id, actor);
+    }
+  }
+
   public syncRemoteVehicles(
     vehicles: Record<string, SyncedVehicleState>,
     localUid: string | null,
@@ -9269,20 +9340,25 @@ export class FarmSceneManager {
           name: vState.driverName || 'Гравець',
         });
       }
-      // Smoothly move fleet vehicles driven by another player (never overwrite the vehicle we are driving!)
-      if (isRemoteDriver && !(this.playerMode === 'driving' && this.activeVehicleId === vState.vehicleId)) {
+      const isLocalDriving = this.playerMode === 'driving' && this.activeVehicleId === vState.vehicleId;
+      if (!isLocalDriving) {
         const fleetVeh = this.fleet.find((f) => f.id === vState.vehicleId);
         if (fleetVeh) {
-          fleetVeh.pose.x += (vState.x - fleetVeh.pose.x) * 0.55;
-          fleetVeh.pose.z += (vState.z - fleetVeh.pose.z) * 0.55;
-          let dYaw = vState.yaw - fleetVeh.pose.yaw;
-          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-          fleetVeh.pose.yaw += dYaw * 0.55;
-          fleetVeh.pose.speed = vState.speed;
-          const wr = DRIVE_SPECS[fleetVeh.kind].wheelRadius;
-          fleetVeh.pose.wheelSpinRad =
-            (fleetVeh.pose.wheelSpinRad + (vState.speed * 0.08) / wr) % (Math.PI * 2);
+          const dist = Math.hypot(vState.x - fleetVeh.pose.x, vState.z - fleetVeh.pose.z);
+          if (isRemoteDriver || dist > 0.25) {
+            fleetVeh.pose.x += (vState.x - fleetVeh.pose.x) * 0.55;
+            fleetVeh.pose.z += (vState.z - fleetVeh.pose.z) * 0.55;
+            let dYaw = vState.yaw - fleetVeh.pose.yaw;
+            while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+            while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+            fleetVeh.pose.yaw += dYaw * 0.55;
+            fleetVeh.pose.speed = isRemoteDriver ? vState.speed : 0;
+            if (isRemoteDriver) {
+              const wr = DRIVE_SPECS[fleetVeh.kind].wheelRadius;
+              fleetVeh.pose.wheelSpinRad =
+                (fleetVeh.pose.wheelSpinRad + (vState.speed * 0.08) / wr) % (Math.PI * 2);
+            }
+          }
         }
       }
     }

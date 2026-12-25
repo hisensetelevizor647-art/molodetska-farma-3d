@@ -53,6 +53,14 @@ service cloud.firestore {
     //   - kind: string (required, one of 'text', 'emoji', 'system')
     //   - createdAt: number (required, > 0)
     //
+    // Subcollection: rooms/{code}/world/{docId}
+    // Document ID: 'npcs' (host-authoritative NPC state sync)
+    // Fields:
+    //   - hostUid: string (required, matches auth.uid and room hostUid)
+    //   - traffic: list (required, size <= 80)
+    //   - workers: list (required, size <= 40)
+    //   - updatedAt: number (required, > 0)
+    //
     // ===============================================================
 
     // ===============================================================
@@ -167,6 +175,15 @@ service cloud.firestore {
         data.createdAt is number && data.createdAt > 0;
     }
 
+    function isValidWorldNpcs(data) {
+      return hasOnlyAllowedFields(['hostUid', 'traffic', 'workers', 'updatedAt']) &&
+        hasRequiredFields(['hostUid', 'traffic', 'workers', 'updatedAt']) &&
+        data.hostUid is string && data.hostUid == request.auth.uid &&
+        data.traffic is list && data.traffic.size() <= 80 &&
+        data.workers is list && data.workers.size() <= 40 &&
+        data.updatedAt is number && data.updatedAt > 0;
+    }
+
     // ===============================================================
     // Rooms
     // ===============================================================
@@ -242,6 +259,20 @@ service cloud.firestore {
             request.resource.data.senderUid == 'system'));
 
         allow update, delete: if false;
+      }
+
+      // -------------------------------------------------------------
+      // World State (host-authoritative NPC sync)
+      // -------------------------------------------------------------
+      match /world/{docId} {
+        allow read: if isAuthenticated();
+
+        allow create, update: if isAuthenticated() &&
+          docId == 'npcs' &&
+          request.auth.uid == get(/databases/$(database)/documents/rooms/$(code)).data.hostUid &&
+          isValidWorldNpcs(request.resource.data);
+
+        allow delete: if false;
       }
     }
 

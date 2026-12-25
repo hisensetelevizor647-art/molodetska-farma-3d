@@ -82,6 +82,21 @@ export interface RoomInfo {
   isMock: boolean;
 }
 
+export interface SyncedNpcActor {
+  id: string;
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
+}
+
+export interface NpcWorldState {
+  hostUid: string;
+  traffic: SyncedNpcActor[];
+  workers: SyncedNpcActor[];
+  updatedAt: number;
+}
+
 export interface MultiplayerSnapshot {
   configured: boolean;
   mode: 'firebase' | 'mock';
@@ -89,6 +104,7 @@ export interface MultiplayerSnapshot {
   room: RoomInfo | null;
   players: RemotePlayer[];
   vehicles: Record<string, SyncedVehicleState>;
+  npcWorld: NpcWorldState | null;
   messages: ChatMessage[];
   connected: boolean;
   busy: boolean;
@@ -208,6 +224,7 @@ export class MultiplayerClient {
   private unsubRoom: Unsubscribe | null = null;
   private unsubPlayers: Unsubscribe | null = null;
   private unsubVehicles: Unsubscribe | null = null;
+  private unsubNpcs: Unsubscribe | null = null;
   private unsubMessages: Unsubscribe | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private mockMsgCounter = 1;
@@ -221,6 +238,7 @@ export class MultiplayerClient {
       room: null,
       players: [],
       vehicles: {},
+      npcWorld: null,
       messages: [],
       connected: false,
       busy: false,
@@ -536,6 +554,7 @@ export class MultiplayerClient {
       room: null,
       players: [],
       vehicles: {},
+      npcWorld: null,
       messages: [],
       connected: false,
     });
@@ -772,6 +791,30 @@ export class MultiplayerClient {
     }
   }
 
+  public async updateNpcWorldState(
+    traffic: SyncedNpcActor[],
+    workers: SyncedNpcActor[],
+  ): Promise<void> {
+    const { room, user } = this.snapshot;
+    if (!room || !user || room.hostUid !== user.uid) {
+      return;
+    }
+    const db = getFirestoreDb();
+    if (!db || room.isMock || user.isMock) {
+      return;
+    }
+    try {
+      await setDoc(doc(db, 'rooms', room.code, 'world', 'npcs'), {
+        hostUid: user.uid,
+        traffic: traffic.slice(0, 80),
+        workers: workers.slice(0, 40),
+        updatedAt: Date.now(),
+      } satisfies NpcWorldState);
+    } catch {
+      // Ignore transient sync errors
+    }
+  }
+
   public async sendChatMessage(rawText: string): Promise<void> {
     const text = rawText.trim().slice(0, 280);
     if (!text) {
@@ -957,6 +1000,22 @@ export class MultiplayerClient {
       this.updateSnapshot({ vehicles });
     });
 
+    this.unsubNpcs = onSnapshot(doc(db, 'rooms', roomCode, 'world', 'npcs'), (snap) => {
+      if (!snap.exists()) {
+        this.updateSnapshot({ npcWorld: null });
+        return;
+      }
+      const data = snap.data() as Partial<NpcWorldState>;
+      this.updateSnapshot({
+        npcWorld: {
+          hostUid: data.hostUid ?? '',
+          traffic: Array.isArray(data.traffic) ? data.traffic : [],
+          workers: Array.isArray(data.workers) ? data.workers : [],
+          updatedAt: data.updatedAt ?? Date.now(),
+        },
+      });
+    });
+
     const messagesQuery = query(
       collection(db, 'rooms', roomCode, 'messages'),
       orderBy('createdAt', 'desc'),
@@ -1001,6 +1060,8 @@ export class MultiplayerClient {
     this.unsubPlayers = null;
     this.unsubVehicles?.();
     this.unsubVehicles = null;
+    this.unsubNpcs?.();
+    this.unsubNpcs = null;
     this.unsubMessages?.();
     this.unsubMessages = null;
     if (this.heartbeatTimer !== null) {

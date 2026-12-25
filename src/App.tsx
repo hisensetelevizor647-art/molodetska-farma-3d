@@ -192,13 +192,23 @@ export default function App() {
     const manager = managerRef.current;
     if (!manager) return;
     if (hud.phase === 'playing' && mpSnapshot.room) {
+      const isHost = Boolean(mpSnapshot.user && mpSnapshot.room.hostUid === mpSnapshot.user.uid);
       manager.syncRemotePlayers(mpSnapshot.players, mpSnapshot.user?.uid ?? null);
       manager.syncRemoteVehicles(mpSnapshot.vehicles, mpSnapshot.user?.uid ?? null);
+      manager.syncRemoteNpcs(mpSnapshot.npcWorld, !isHost);
     } else {
       manager.syncRemotePlayers([], null);
       manager.syncRemoteVehicles({}, null);
+      manager.syncRemoteNpcs(null, false);
     }
-  }, [hud.phase, mpSnapshot.room, mpSnapshot.players, mpSnapshot.vehicles, mpSnapshot.user?.uid]);
+  }, [
+    hud.phase,
+    mpSnapshot.room,
+    mpSnapshot.players,
+    mpSnapshot.vehicles,
+    mpSnapshot.npcWorld,
+    mpSnapshot.user?.uid,
+  ]);
 
   useEffect(() => {
     if (hud.phase !== 'playing' || !mpSnapshot.room || !mpSnapshot.user) {
@@ -241,6 +251,23 @@ export default function App() {
     }, 250);
     return () => window.clearInterval(interval);
   }, [hud.phase, hud.speedKmh, mpSnapshot.room?.code, mpSnapshot.user?.uid]);
+
+  useEffect(() => {
+    const isHost = Boolean(
+      hud.phase === 'playing' &&
+        mpSnapshot.room &&
+        mpSnapshot.user &&
+        mpSnapshot.room.hostUid === mpSnapshot.user.uid,
+    );
+    if (!isHost) return;
+    const npcTimer = window.setInterval(() => {
+      const manager = managerRef.current;
+      if (!manager) return;
+      const snap = manager.getNpcWorldSnapshot();
+      void multiplayerClient.updateNpcWorldState(snap.traffic, snap.workers);
+    }, 450);
+    return () => window.clearInterval(npcTimer);
+  }, [hud.phase, mpSnapshot.room?.code, mpSnapshot.room?.hostUid, mpSnapshot.user?.uid]);
   const [dockCollapsed, setDockCollapsed] = useState(
     () =>
       typeof window !== 'undefined' &&

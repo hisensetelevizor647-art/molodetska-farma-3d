@@ -225,39 +225,28 @@ function loadGaz52Template(): Promise<Gaz52Template> {
             return;
           }
 
-          // Gaz52_Back and Gaz52_Details: split wheels & doors
+          // Gaz52_Back and Gaz52_Details: strip ALL mangled GLB wheel vertices cleanly (we build crisp procedural wheels below)
           const isVertInWheel = (vi: number, zc: number, xMin: number, sign: 1 | -1) => {
             const vx = pos.getX(vi), vy = pos.getY(vi), vz = pos.getZ(vi);
-            return Math.hypot(vz - zc, vy - WHEEL_RADIUS) < 0.52 && (sign > 0 ? vx > xMin : vx < -xMin);
+            return Math.hypot(vz - zc, vy - WHEEL_RADIUS) < 0.57 && (sign > 0 ? vx > xMin : vx < -xMin);
           };
-          const b: Record<WheelKey | 'body' | 'dl' | 'dr', number[]> = {
-            fl: [], fr: [], rl: [], rr: [], body: [], dl: [], dr: [],
+          const b: Record<'body' | 'dl' | 'dr', number[]> = {
+            body: [], dl: [], dr: [],
           };
           for (let t = 0; t < triCount; t++) {
             const i0 = getIdx(t * 3), i1 = getIdx(t * 3 + 1), i2 = getIdx(t * 3 + 2);
-            if (isVertInWheel(i0, FRONT_AXLE_Z, 0.62, 1) && isVertInWheel(i1, FRONT_AXLE_Z, 0.62, 1) && isVertInWheel(i2, FRONT_AXLE_Z, 0.62, 1)) {
-              b.fl.push(i0, i1, i2);
-            } else if (isVertInWheel(i0, FRONT_AXLE_Z, 0.62, -1) && isVertInWheel(i1, FRONT_AXLE_Z, 0.62, -1) && isVertInWheel(i2, FRONT_AXLE_Z, 0.62, -1)) {
-              b.fr.push(i0, i1, i2);
-            } else if (isVertInWheel(i0, REAR_AXLE_Z, 0.52, 1) && isVertInWheel(i1, REAR_AXLE_Z, 0.52, 1) && isVertInWheel(i2, REAR_AXLE_Z, 0.52, 1)) {
-              b.rl.push(i0, i1, i2);
-            } else if (isVertInWheel(i0, REAR_AXLE_Z, 0.52, -1) && isVertInWheel(i1, REAR_AXLE_Z, 0.52, -1) && isVertInWheel(i2, REAR_AXLE_Z, 0.52, -1)) {
-              b.rr.push(i0, i1, i2);
-            } else {
-              const cx = (pos.getX(i0) + pos.getX(i1) + pos.getX(i2)) / 3;
-              const cy = (pos.getY(i0) + pos.getY(i1) + pos.getY(i2)) / 3;
-              const cz = (pos.getZ(i0) + pos.getZ(i1) + pos.getZ(i2)) / 3;
-              if (cy > 0.72 && cy < 2.28 && cz > 0.56 && cz < 1.56 && cx > 0.72) b.dl.push(i0, i1, i2);
-              else if (cy > 0.72 && cy < 2.28 && cz > 0.56 && cz < 1.56 && cx < -0.72) b.dr.push(i0, i1, i2);
-              else b.body.push(i0, i1, i2);
-            }
-          }
-          for (const wk of ['fl', 'fr', 'rl', 'rr'] as WheelKey[]) {
-            const g = buildSubsetGeometry(geo, b[wk]);
-            if (g && g.boundingBox) {
-              wheelBoxes[wk].union(g.boundingBox);
-              wheels[wk].push({ geo: g, mat });
-            }
+            const inWheel =
+              isVertInWheel(i0, FRONT_AXLE_Z, 0.58, 1) || isVertInWheel(i1, FRONT_AXLE_Z, 0.58, 1) || isVertInWheel(i2, FRONT_AXLE_Z, 0.58, 1) ||
+              isVertInWheel(i0, FRONT_AXLE_Z, 0.58, -1) || isVertInWheel(i1, FRONT_AXLE_Z, 0.58, -1) || isVertInWheel(i2, FRONT_AXLE_Z, 0.58, -1) ||
+              isVertInWheel(i0, REAR_AXLE_Z, 0.48, 1) || isVertInWheel(i1, REAR_AXLE_Z, 0.48, 1) || isVertInWheel(i2, REAR_AXLE_Z, 0.48, 1) ||
+              isVertInWheel(i0, REAR_AXLE_Z, 0.48, -1) || isVertInWheel(i1, REAR_AXLE_Z, 0.48, -1) || isVertInWheel(i2, REAR_AXLE_Z, 0.48, -1);
+            if (inWheel) continue;
+            const cx = (pos.getX(i0) + pos.getX(i1) + pos.getX(i2)) / 3;
+            const cy = (pos.getY(i0) + pos.getY(i1) + pos.getY(i2)) / 3;
+            const cz = (pos.getZ(i0) + pos.getZ(i1) + pos.getZ(i2)) / 3;
+            if (cy > 0.72 && cy < 2.28 && cz > 0.56 && cz < 1.56 && cx > 0.72) b.dl.push(i0, i1, i2);
+            else if (cy > 0.72 && cy < 2.28 && cz > 0.56 && cz < 1.56 && cx < -0.72) b.dr.push(i0, i1, i2);
+            else b.body.push(i0, i1, i2);
           }
           const bg = buildSubsetGeometry(geo, b.body);
           if (bg) bodyParts.push({ geo: bg, mat });
@@ -491,12 +480,78 @@ export function buildGaz52FromGlb(
     rl: new THREE.Vector3(0.86, WHEEL_RADIUS, REAR_AXLE_Z),
     rr: new THREE.Vector3(-0.86, WHEEL_RADIUS, REAR_AXLE_Z),
   };
+  // Crisp procedural 24-segment GAZ-52 tires & maroon steel rims (no mangled GLB tire geometry)
+  const tireMat = track(
+    new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.88, metalness: 0.05 }),
+  );
+  const rimRedMat = track(
+    new THREE.MeshStandardMaterial({ color: 0x6b2024, roughness: 0.45, metalness: 0.35 }),
+  );
+  const hubDarkMat = track(
+    new THREE.MeshStandardMaterial({ color: 0x3a1417, roughness: 0.52, metalness: 0.4 }),
+  );
+  const lugMat = track(
+    new THREE.MeshStandardMaterial({ color: 0xb0b8c2, roughness: 0.35, metalness: 0.72 }),
+  );
+  const singleTireGeo = track(new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.24, 24).rotateZ(Math.PI / 2));
+  const dualTireGeo = track(new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.20, 24).rotateZ(Math.PI / 2));
+  const rimGeo = track(new THREE.CylinderGeometry(0.27, 0.27, 0.26, 20).rotateZ(Math.PI / 2));
+  const rimDishGeo = track(new THREE.CylinderGeometry(0.19, 0.24, 0.06, 20).rotateZ(Math.PI / 2));
+  const hubGeo = track(new THREE.CylinderGeometry(0.085, 0.095, 0.30, 14).rotateZ(Math.PI / 2));
+  const lugGeo = track(new THREE.CylinderGeometry(0.018, 0.018, 0.04, 6).rotateZ(Math.PI / 2));
+
   const steerMap = {} as Record<WheelKey, THREE.Group>;
   const spinMap = {} as Record<WheelKey, THREE.Group>;
   for (const wk of wheelKeys) {
     const steerPivot = new THREE.Group();
     steerPivot.position.copy(defaultCenters[wk]);
     const spinGroup = new THREE.Group();
+    const isRear = wk === 'rl' || wk === 'rr';
+    const outSign = wk === 'fl' || wk === 'rl' ? 1 : -1;
+
+    if (isRear) {
+      for (const offset of [-0.12, 0.12]) {
+        const tire = new THREE.Mesh(dualTireGeo, tireMat);
+        tire.position.x = offset;
+        tire.castShadow = true;
+        tire.receiveShadow = true;
+        spinGroup.add(tire);
+      }
+      const rim = new THREE.Mesh(rimGeo, rimRedMat);
+      rim.position.x = outSign * 0.08;
+      spinGroup.add(rim);
+      const dish = new THREE.Mesh(rimDishGeo, rimRedMat);
+      dish.position.x = outSign * 0.20;
+      spinGroup.add(dish);
+      const hub = new THREE.Mesh(hubGeo, hubDarkMat);
+      hub.position.x = outSign * 0.10;
+      spinGroup.add(hub);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const lug = new THREE.Mesh(lugGeo, lugMat);
+        lug.position.set(outSign * 0.23, Math.sin(ang) * 0.135, Math.cos(ang) * 0.135);
+        spinGroup.add(lug);
+      }
+    } else {
+      const tire = new THREE.Mesh(singleTireGeo, tireMat);
+      tire.castShadow = true;
+      tire.receiveShadow = true;
+      spinGroup.add(tire);
+      const rim = new THREE.Mesh(rimGeo, rimRedMat);
+      spinGroup.add(rim);
+      const dish = new THREE.Mesh(rimDishGeo, rimRedMat);
+      dish.position.x = outSign * 0.11;
+      spinGroup.add(dish);
+      const hub = new THREE.Mesh(hubGeo, hubDarkMat);
+      spinGroup.add(hub);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const lug = new THREE.Mesh(lugGeo, lugMat);
+        lug.position.set(outSign * 0.14, Math.sin(ang) * 0.135, Math.cos(ang) * 0.135);
+        spinGroup.add(lug);
+      }
+    }
+
     steerPivot.add(spinGroup);
     tiltGroup.add(steerPivot);
     steerMap[wk] = steerPivot;
@@ -566,14 +621,9 @@ export function buildGaz52FromGlb(
       for (const p of tpl.leftDoorGlassParts) leftDoorPivot.add(new THREE.Mesh(p.geo, glassMat));
       for (const p of tpl.rightDoorGlassParts) rightDoorPivot.add(new THREE.Mesh(p.geo, glassMat));
       for (const wk of wheelKeys) {
-        steerMap[wk].position.copy(tpl.wheelCenters[wk]);
-        for (const p of tpl.wheels[wk]) {
-          const m = new THREE.Mesh(p.geo, p.mat ?? matteBlack);
-          m.castShadow = true; m.receiveShadow = true;
-          spinMap[wk].add(m);
-        }
+        steerMap[wk].position.copy(defaultCenters[wk]);
       }
-      rig.wheelRadius = tpl.wheelRadius;
+      rig.wheelRadius = WHEEL_RADIUS;
     })
     .catch((err) => {
       console.warn('[GAZ-52] Failed to load Gaz_52_Optimized.glb:', err);

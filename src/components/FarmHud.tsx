@@ -8,7 +8,7 @@ import {
   HIGHWAY_LOOP_WAYPOINTS,
 } from '../game/config';
 import { localizeBanner, localizeEntityName, TRANSLATIONS, type LanguageId } from '../game/i18n';
-import { multiplayerClient, useMultiplayer } from '../game/multiplayer';
+import { multiplayerClient, useMultiplayer, type RemotePlayer } from '../game/multiplayer';
 import { ChatWidget } from './ChatWidget';
 import { MultiplayerModal } from './MultiplayerModal';
 import {
@@ -351,6 +351,8 @@ function SatelliteMapSvg({
   selectedFieldId = null,
   onSelectField,
   cityLabel = 'МІСТО',
+  remotePlayers = [],
+  localUid = null,
 }: {
   hud: HudSnapshot;
   missionZoneId: string;
@@ -360,6 +362,8 @@ function SatelliteMapSvg({
   selectedFieldId?: string | null;
   onSelectField?: (fieldId: string) => void;
   cityLabel?: string;
+  remotePlayers?: RemotePlayer[];
+  localUid?: string | null;
 }) {
   const riverPolylineAttr = RIVER_POLYLINE.map((p) => `${p.x},${p.z}`).join(' ');
   const creekPolylineAttr = NE_CREEK_POLYLINE.map((p) => `${p.x},${p.z}`).join(' ');
@@ -852,11 +856,73 @@ function SatelliteMapSvg({
         );
       })}
 
-      {/* Player Farmer Position Arrow */}
-      <g
-        transform={`translate(${playerMapPos.x}, ${playerMapPos.z}) rotate(${(-playerMapPos.yaw * 180) / Math.PI})`}
-      >
-        <polygon points="0,38 -25,-25 25,-25" fill="#FACC15" stroke="#111111" strokeWidth="6" />
+      {/* Remote Multiplayer Players (P2, P3...) */}
+      {remotePlayers
+        .filter((p) => !localUid || p.uid !== localUid)
+        .map((p, idx) => (
+          <g key={`mp-${p.uid}`} transform={`translate(${p.x}, ${p.z})`}>
+            <g transform={`rotate(${(-p.yaw * 180) / Math.PI})`}>
+              <polygon
+                points="0,42 -26,-26 26,-26"
+                fill="#22D3EE"
+                stroke="#0F172A"
+                strokeWidth="7"
+              />
+            </g>
+            <g transform="translate(0, -68)">
+              <rect
+                x="-68"
+                y="-26"
+                width="136"
+                height="44"
+                rx="12"
+                fill="rgba(15,23,42,0.9)"
+                stroke="#22D3EE"
+                strokeWidth="4"
+              />
+              <text
+                x="0"
+                y="6"
+                textAnchor="middle"
+                fill="#A5F3FC"
+                fontSize={detailed ? '26' : '30'}
+                fontWeight="900"
+              >
+                {`P${idx + 2} · ${(p.name || 'Гравець').slice(0, 7)}`}
+              </text>
+            </g>
+          </g>
+        ))}
+
+      {/* Player Farmer Position Arrow (P1) */}
+      <g transform={`translate(${playerMapPos.x}, ${playerMapPos.z})`}>
+        <g transform={`rotate(${(-playerMapPos.yaw * 180) / Math.PI})`}>
+          <polygon points="0,38 -25,-25 25,-25" fill="#FACC15" stroke="#111111" strokeWidth="6" />
+        </g>
+        {remotePlayers.length > 1 && (
+          <g transform="translate(0, -64)">
+            <rect
+              x="-34"
+              y="-24"
+              width="68"
+              height="40"
+              rx="10"
+              fill="rgba(15,23,42,0.9)"
+              stroke="#FACC15"
+              strokeWidth="4"
+            />
+            <text
+              x="0"
+              y="6"
+              textAnchor="middle"
+              fill="#FEF08A"
+              fontSize={detailed ? '26' : '30'}
+              fontWeight="900"
+            >
+              P1
+            </text>
+          </g>
+        )}
       </g>
     </svg>
   );
@@ -1099,6 +1165,8 @@ export function FarmHud({
             navColor={navTarget.color}
             playerMapPos={playerMapPos}
             cityLabel={t.cityMapLabel}
+            remotePlayers={mpSnapshot.players}
+            localUid={mpSnapshot.user?.uid ?? null}
           />
           {hud.gpsEnabled && hud.navRouteDistM > 0 && (
             <span className="font-mono-num absolute left-1 top-1 rounded bg-cyan-950/90 px-1.5 py-0.5 text-[9px] font-black text-cyan-300 shadow">
@@ -3233,6 +3301,8 @@ export function FarmHud({
                 selectedFieldId={selectedMapFieldId}
                 onSelectField={(fid) => setSelectedMapFieldId(fid)}
                 cityLabel={t.cityMapLabel}
+                remotePlayers={mpSnapshot.players}
+                localUid={mpSnapshot.user?.uid ?? null}
               />
             </div>
             {selectedMapField && (
