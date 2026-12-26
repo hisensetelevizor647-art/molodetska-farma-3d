@@ -52,6 +52,9 @@ export interface RemotePlayer {
   z: number;
   yaw: number;
   vehicleId: string | null;
+  vehicleKind?: string | null;
+  vehiclePaintId?: string | null;
+  vehicleName?: string | null;
   lastSeen: number;
   isHost: boolean;
   skin?: PlayerSkinConfig;
@@ -59,6 +62,9 @@ export interface RemotePlayer {
 
 export interface SyncedVehicleState {
   vehicleId: string;
+  vehicleKind?: string | null;
+  vehiclePaintId?: string | null;
+  vehicleName?: string | null;
   x: number;
   y: number;
   z: number;
@@ -936,6 +942,9 @@ export class MultiplayerClient {
     z: number;
     yaw?: number;
     vehicleId: string | null;
+    vehicleKind?: string | null;
+    vehiclePaintId?: string | null;
+    vehicleName?: string | null;
   }): Promise<void> {
     const { room, user } = this.snapshot;
     if (!room || !user) {
@@ -954,6 +963,9 @@ export class MultiplayerClient {
               z: state.z,
               yaw: state.yaw ?? p.yaw,
               vehicleId: state.vehicleId,
+              vehicleKind: state.vehicleKind ?? null,
+              vehiclePaintId: state.vehiclePaintId ?? null,
+              vehicleName: state.vehicleName ?? null,
               lastSeen: now,
             }
           : p,
@@ -972,6 +984,9 @@ export class MultiplayerClient {
         z: state.z,
         yaw: state.yaw ?? 0,
         vehicleId: state.vehicleId,
+        vehicleKind: state.vehicleKind ?? null,
+        vehiclePaintId: state.vehiclePaintId ?? null,
+        vehicleName: state.vehicleName ?? null,
         lastSeen: now,
         isHost: room.hostUid === user.uid,
         skin: this.snapshot.localSkin,
@@ -983,6 +998,9 @@ export class MultiplayerClient {
 
   public async updateVehicleState(state: {
     vehicleId: string;
+    vehicleKind?: string | null;
+    vehiclePaintId?: string | null;
+    vehicleName?: string | null;
     x: number;
     y?: number;
     z: number;
@@ -997,6 +1015,9 @@ export class MultiplayerClient {
     const now = Date.now();
     const payload: SyncedVehicleState = {
       vehicleId: state.vehicleId,
+      vehicleKind: state.vehicleKind ?? null,
+      vehiclePaintId: state.vehiclePaintId ?? null,
+      vehicleName: state.vehicleName ?? null,
       x: state.x,
       y: state.y ?? 0,
       z: state.z,
@@ -1209,6 +1230,9 @@ export class MultiplayerClient {
               z: data.z ?? 0,
               yaw: data.yaw ?? 0,
               vehicleId: data.vehicleId ?? null,
+              vehicleKind: data.vehicleKind ?? null,
+              vehiclePaintId: data.vehiclePaintId ?? null,
+              vehicleName: data.vehicleName ?? null,
               lastSeen,
               isHost: Boolean(data.isHost),
               ...(data.skin ? { skin: normalizePlayerSkin(data.skin) } : {}),
@@ -1227,6 +1251,9 @@ export class MultiplayerClient {
           if (!data) continue;
           vehicles[vid] = {
             vehicleId: vid,
+            vehicleKind: data.vehicleKind ?? null,
+            vehiclePaintId: data.vehiclePaintId ?? null,
+            vehicleName: data.vehicleName ?? null,
             x: data.x ?? 0,
             y: data.y ?? 0,
             z: data.z ?? 0,

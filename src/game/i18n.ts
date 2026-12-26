@@ -307,6 +307,8 @@ export interface UiTranslations {
   chatSignInToChat: string;
   chatSendAria: string;
   chatBtnTooltip: string;
+  fullscreenEnter: string;
+  fullscreenExit: string;
 }
 
 export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
@@ -598,6 +600,8 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     chatSignInToChat: 'Prihláste sa do multiplayeru',
     chatSendAria: 'Odoslať',
     chatBtnTooltip: 'Klik — otvoriť čet · Podržať — presunúť',
+    fullscreenEnter: 'Na celú obrazovku',
+    fullscreenExit: 'Ukončiť celú obrazovku',
   },
 
   uk: {
@@ -888,6 +892,8 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     chatSignInToChat: 'Увійдіть у мультиплеєр',
     chatSendAria: 'Надіслати',
     chatBtnTooltip: 'Натисніть — відкрити чат · Затисніть — перетягнути',
+    fullscreenEnter: 'На весь екран',
+    fullscreenExit: 'Згорнути екран',
   },
 
   en: {
@@ -1178,6 +1184,8 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     chatSignInToChat: 'Sign in to multiplayer',
     chatSendAria: 'Send',
     chatBtnTooltip: 'Tap — open chat · Hold — drag',
+    fullscreenEnter: 'Fullscreen',
+    fullscreenExit: 'Exit Fullscreen',
   },
 };
 

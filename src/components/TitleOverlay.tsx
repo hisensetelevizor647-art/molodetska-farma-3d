@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Maximize2, Minimize2, Users } from 'lucide-react';
 import { TRANSLATIONS, type LanguageId } from '../game/i18n';
 import { IconSettings } from './GameIcons';
 
@@ -20,6 +20,29 @@ const LANGUAGE_CHOICES: { id: LanguageId; flag: string; label: string }[] = [
 export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettings, onOpenMultiplayer }: TitleOverlayProps) {
   const t = TRANSLATIONS[language];
   const [startLocation, setStartLocation] = useState<'farm' | 'city'>('farm');
+  const [isFullscreen, setIsFullscreen] = useState(
+    () => typeof document !== 'undefined' && Boolean(document.fullscreenElement),
+  );
+  const isNativeApp =
+    typeof navigator !== 'undefined' && navigator.userAgent.includes('MolodetskaFarmaApp');
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen?.();
+      } else {
+        await document.documentElement.requestFullscreen?.();
+      }
+    } catch {
+      // ignore unsupported fullscreen errors
+    }
+  };
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-6 md:p-10 [@media(max-height:500px)]:p-2">
@@ -170,6 +193,25 @@ export function TitleOverlay({ language, onSelectLanguage, onStart, onOpenSettin
           >
             <Users className="h-4 w-4 shrink-0" />
             <span>{t.titleMultiplayerBtn}</span>
+          </button>
+        )}
+
+        {!isNativeApp && (
+          <button
+            type="button"
+            data-title-fullscreen="true"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              void toggleFullscreen();
+            }}
+            className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-white/20 bg-white/10 px-4 py-2 font-display text-xs font-bold tracking-wide text-stone-100 shadow-lg transition hover:border-amber-300/60 hover:bg-white/20 active:scale-[0.99] [@media(max-height:500px)]:mt-1.5 [@media(max-height:500px)]:py-1.5"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{isFullscreen ? t.fullscreenExit : t.fullscreenEnter}</span>
           </button>
         )}
       </div>

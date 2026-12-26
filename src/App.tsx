@@ -247,6 +247,9 @@ export default function App() {
       if (localState.vehicleId) {
         void multiplayerClient.updateVehicleState({
           vehicleId: localState.vehicleId,
+          vehicleKind: localState.vehicleKind,
+          vehiclePaintId: localState.vehiclePaintId,
+          vehicleName: localState.vehicleName,
           x: localState.x,
           y: localState.y,
           z: localState.z,

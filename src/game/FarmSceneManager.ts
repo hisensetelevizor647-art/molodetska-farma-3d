@@ -9321,6 +9321,9 @@ export class FarmSceneManager {
     z: number;
     yaw: number;
     vehicleId: string | null;
+    vehicleKind: VehicleKind | null;
+    vehiclePaintId: PaintPresetId | null;
+    vehicleName: string | null;
   } {
     if (this.playerMode === 'driving') {
       const av = this.getActiveVehicle();
@@ -9330,6 +9333,9 @@ export class FarmSceneManager {
         z: av.pose.z,
         yaw: av.pose.yaw,
         vehicleId: av.id,
+        vehicleKind: av.kind,
+        vehiclePaintId: av.appearance.paintId,
+        vehicleName: av.name,
       };
     }
     return {
@@ -9338,7 +9344,103 @@ export class FarmSceneManager {
       z: this.farmerPose.z,
       yaw: this.farmerPose.yaw,
       vehicleId: null,
+      vehicleKind: null,
+      vehiclePaintId: null,
+      vehicleName: null,
     };
+  }
+
+  private ensureSyncedRemoteVehicle(
+    vehicleId: string,
+    vehicleKind: string | null | undefined,
+    vehiclePaintId: string | null | undefined,
+    vehicleName: string | null | undefined,
+    x: number,
+    z: number,
+    yaw: number,
+  ): FleetVehicle | null {
+    const validKind =
+      vehicleKind && vehicleKind in DRIVE_SPECS ? (vehicleKind as VehicleKind) : null;
+    const validPaint = (vehiclePaintId || 'cobalt') as PaintPresetId;
+
+    let fleetVeh = this.fleet.find((f) => f.id === vehicleId) ?? null;
+
+    if (fleetVeh && validKind && fleetVeh.kind !== validKind) {
+      // Replace rig so both players ALWAYS see the exact same vehicle model
+      const oldRoot =
+        fleetVeh.nivaRig?.root ??
+        fleetVeh.zilRig?.root ??
+        fleetVeh.kamazRig?.root ??
+        fleetVeh.additionalRig?.root;
+      if (oldRoot) {
+        this.scene.remove(oldRoot);
+      }
+      const nextRigs = this.buildVehicleRig(validKind, validPaint, false);
+      fleetVeh.kind = validKind;
+      fleetVeh.name = vehicleName || fleetVeh.name;
+      fleetVeh.appearance.paintId = validPaint;
+      fleetVeh.nivaRig = nextRigs.nivaRig;
+      fleetVeh.zilRig = nextRigs.zilRig;
+      fleetVeh.kamazRig = nextRigs.kamazRig;
+      fleetVeh.additionalRig = nextRigs.additionalRig;
+    } else if (!fleetVeh && validKind) {
+      const rigs = this.buildVehicleRig(validKind, validPaint, false);
+      const newV: FleetVehicle = {
+        id: vehicleId,
+        kind: validKind,
+        name: vehicleName || validKind,
+        pose: {
+          x,
+          z,
+          yaw,
+          speed: 0,
+          steerAngle: 0,
+          wheelSpinRad: 0,
+          pitchLean: 0,
+          rollLean: 0,
+        },
+        appearance: {
+          paintId: validPaint,
+          headlightsOn: false,
+          hazardsOn: false,
+          leftDoorOpen: false,
+          rightDoorOpen: false,
+          hoodOpen: false,
+          rearOpen: false,
+        },
+        anim: { leftDoor: 0, rightDoor: 0, hood: 0, rear: 0 },
+        cargo: 'none',
+        fuel: 100,
+        dirt: 0,
+        atDealership: false,
+        isRented: false,
+        attachedImplementId: null,
+        ...rigs,
+      };
+      this.fleet.push(newV);
+      fleetVeh = newV;
+
+      // Remove matching local NPC traffic twin if this vehicle was hijacked from traffic
+      for (let i = this.traffic.length - 1; i >= 0; i--) {
+        const npc = this.traffic[i];
+        if (npc.kind === validKind && Math.hypot(npc.x - x, npc.z - z) < 9) {
+          const npcRoot =
+            npc.nivaRig?.root ??
+            npc.zilRig?.root ??
+            npc.kamazRig?.root ??
+            npc.t25Rig?.root ??
+            npc.additionalRig?.root;
+          if (npcRoot) this.scene.remove(npcRoot);
+          if (npc.attachedSemiTrailer?.rig?.root) {
+            this.scene.remove(npc.attachedSemiTrailer.rig.root);
+          }
+          this.traffic.splice(i, 1);
+          break;
+        }
+      }
+    }
+
+    return fleetVeh;
   }
 
   private createRemoteNameplateTexture(label: string): THREE.CanvasTexture {
@@ -9432,11 +9534,21 @@ export class FarmSceneManager {
       }
       const isLocalDriving = this.playerMode === 'driving' && this.activeVehicleId === vState.vehicleId;
       if (!isLocalDriving) {
-        const fleetVeh = this.fleet.find((f) => f.id === vState.vehicleId);
-        if (fleetVeh) {
+        const hasValidPos = Math.abs(vState.x) > 0.01 || Math.abs(vState.z) > 0.01;
+        const fleetVeh = hasValidPos
+          ? this.ensureSyncedRemoteVehicle(
+              vState.vehicleId,
+              vState.vehicleKind,
+              vState.vehiclePaintId,
+              vState.vehicleName,
+              vState.x,
+              vState.z,
+              vState.yaw,
+            )
+          : (this.fleet.find((f) => f.id === vState.vehicleId) ?? null);
+        if (fleetVeh && hasValidPos) {
           const dist = Math.hypot(vState.x - fleetVeh.pose.x, vState.z - fleetVeh.pose.z);
-          const hasValidPos = Math.abs(vState.x) > 0.01 || Math.abs(vState.z) > 0.01;
-          if (hasValidPos && (isRemoteDriver || dist > 0.25)) {
+          if (isRemoteDriver || dist > 0.25) {
             fleetVeh.pose.x += (vState.x - fleetVeh.pose.x) * 0.55;
             fleetVeh.pose.z += (vState.z - fleetVeh.pose.z) * 0.55;
             let dYaw = vState.yaw - fleetVeh.pose.yaw;
@@ -9469,7 +9581,17 @@ export class FarmSceneManager {
       if (localUid && p.uid === localUid) continue;
       activeIds.add(p.uid);
 
-      const fleetVeh = p.vehicleId ? this.fleet.find((f) => f.id === p.vehicleId) : null;
+      const fleetVeh = p.vehicleId
+        ? this.ensureSyncedRemoteVehicle(
+            p.vehicleId,
+            p.vehicleKind,
+            p.vehiclePaintId,
+            p.vehicleName,
+            p.x,
+            p.z,
+            p.yaw,
+          )
+        : null;
       const labelText = p.vehicleId
         ? `${p.name}${fleetVeh ? ` · ${fleetVeh.name.split(' ')[0]}` : ''}`
         : p.name;
@@ -9531,8 +9653,12 @@ export class FarmSceneManager {
       });
       actor.sprite.position.y = inVehicle ? 3.8 : 2.65;
       actor.farmerRig.root.position.y = inVehicle ? 0.95 : 0;
-      actor.group.position.set(p.x, p.y, p.z);
-      actor.group.rotation.y = p.yaw;
+      const rx = fleetVeh ? fleetVeh.pose.x : p.x;
+      const rz = fleetVeh ? fleetVeh.pose.z : p.z;
+      const ry = groundHeightAt(rx, rz);
+      const rYaw = fleetVeh ? fleetVeh.pose.yaw : p.yaw;
+      actor.group.position.set(rx, ry, rz);
+      actor.group.rotation.y = rYaw;
     }
 
     for (const [uid, actor] of this.remotePlayerActors.entries()) {
