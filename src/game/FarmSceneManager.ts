@@ -9309,9 +9309,23 @@ export class FarmSceneManager {
     vehicleKind: VehicleKind | null;
     vehiclePaintId: PaintPresetId | null;
     vehicleName: string | null;
+    cargo: string | null;
+    cargoFill: number;
+    combineTankFill?: number;
+    combineHeaderActive?: boolean;
+    combineAugerOpen?: boolean;
+    attachedImplementId: string | null;
+    attachedImplementCargo: string | null;
+    attachedImplementCargoFill: number;
+    attachedImplementDumped?: boolean;
+    attachedImplementDropped?: boolean;
   } {
     if (this.playerMode === 'driving') {
       const av = this.getActiveVehicle();
+      const imp = av.attachedImplementId
+        ? (this.implements.find((i) => i.id === av.attachedImplementId) ?? null)
+        : null;
+      const impAny = imp as unknown as Record<string, unknown> | null;
       return {
         x: av.pose.x,
         y: groundHeightAt(av.pose.x, av.pose.z),
@@ -9321,6 +9335,18 @@ export class FarmSceneManager {
         vehicleKind: av.kind,
         vehiclePaintId: av.appearance.paintId,
         vehicleName: av.name,
+        cargo: av.cargo ?? 'none',
+        cargoFill: av.cargoFill ?? 0,
+        combineTankFill: av.combineTankFill,
+        combineHeaderActive: av.combineHeaderActive,
+        combineAugerOpen: av.combineAugerOpen,
+        attachedImplementId: av.attachedImplementId ?? null,
+        attachedImplementCargo: imp ? (imp.cargo ?? 'none') : null,
+        attachedImplementCargoFill: imp ? (imp.cargoFill ?? 0) : 0,
+        attachedImplementDumped:
+          impAny && typeof impAny.dumped === 'boolean' ? impAny.dumped : undefined,
+        attachedImplementDropped:
+          impAny && typeof impAny.dropped === 'boolean' ? impAny.dropped : undefined,
       };
     }
     return {
@@ -9332,6 +9358,11 @@ export class FarmSceneManager {
       vehicleKind: null,
       vehiclePaintId: null,
       vehicleName: null,
+      cargo: null,
+      cargoFill: 0,
+      attachedImplementId: null,
+      attachedImplementCargo: null,
+      attachedImplementCargoFill: 0,
     };
   }
 
@@ -9545,6 +9576,53 @@ export class FarmSceneManager {
               const wr = DRIVE_SPECS[fleetVeh.kind].wheelRadius;
               fleetVeh.pose.wheelSpinRad =
                 (fleetVeh.pose.wheelSpinRad + (vState.speed * 0.08) / wr) % (Math.PI * 2);
+            }
+          }
+        }
+        if (fleetVeh) {
+          let cargoChanged = false;
+          if (vState.cargo !== undefined) {
+            const nextCargo = (vState.cargo ?? 'none') as CargoType;
+            if (fleetVeh.cargo !== nextCargo) {
+              fleetVeh.cargo = nextCargo;
+              cargoChanged = true;
+            }
+          }
+          if (typeof vState.cargoFill === 'number' && fleetVeh.cargoFill !== vState.cargoFill) {
+            fleetVeh.cargoFill = vState.cargoFill;
+            cargoChanged = true;
+          }
+          if (cargoChanged) {
+            this.applyVehicleCargoVisual(fleetVeh);
+          }
+          if (typeof vState.combineTankFill === 'number') {
+            fleetVeh.combineTankFill = vState.combineTankFill;
+          }
+          if (typeof vState.combineHeaderActive === 'boolean') {
+            fleetVeh.combineHeaderActive = vState.combineHeaderActive;
+          }
+          if (typeof vState.combineAugerOpen === 'boolean') {
+            fleetVeh.combineAugerOpen = vState.combineAugerOpen;
+          }
+          if (vState.attachedImplementId === null) {
+            fleetVeh.attachedImplementId = null;
+          } else if (typeof vState.attachedImplementId === 'string') {
+            fleetVeh.attachedImplementId = vState.attachedImplementId;
+            const imp = this.implements.find((i) => i.id === vState.attachedImplementId);
+            if (imp) {
+              if (vState.attachedImplementCargo !== undefined) {
+                imp.cargo = (vState.attachedImplementCargo ?? 'none') as CargoType;
+              }
+              if (typeof vState.attachedImplementCargoFill === 'number') {
+                imp.cargoFill = vState.attachedImplementCargoFill;
+              }
+              const impAny = imp as unknown as Record<string, unknown>;
+              if (typeof vState.attachedImplementDumped === 'boolean') {
+                impAny.dumped = vState.attachedImplementDumped;
+              }
+              if (typeof vState.attachedImplementDropped === 'boolean') {
+                impAny.dropped = vState.attachedImplementDropped;
+              }
             }
           }
         }

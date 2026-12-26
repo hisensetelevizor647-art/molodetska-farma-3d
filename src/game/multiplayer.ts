@@ -72,6 +72,16 @@ export interface SyncedVehicleState {
   speed: number;
   driverUid: string | null;
   driverName: string | null;
+  cargo?: string | null;
+  cargoFill?: number;
+  combineTankFill?: number;
+  combineHeaderActive?: boolean;
+  combineAugerOpen?: boolean;
+  attachedImplementId?: string | null;
+  attachedImplementCargo?: string | null;
+  attachedImplementCargoFill?: number;
+  attachedImplementDumped?: boolean;
+  attachedImplementDropped?: boolean;
   updatedAt: number;
 }
 
@@ -1006,6 +1016,16 @@ export class MultiplayerClient {
     z: number;
     yaw: number;
     speed: number;
+    cargo?: string | null;
+    cargoFill?: number;
+    combineTankFill?: number;
+    combineHeaderActive?: boolean;
+    combineAugerOpen?: boolean;
+    attachedImplementId?: string | null;
+    attachedImplementCargo?: string | null;
+    attachedImplementCargoFill?: number;
+    attachedImplementDumped?: boolean;
+    attachedImplementDropped?: boolean;
   }): Promise<void> {
     const { room, user, vehicles } = this.snapshot;
     if (!room || !user) {
@@ -1025,6 +1045,26 @@ export class MultiplayerClient {
       speed: state.speed,
       driverUid: user.uid,
       driverName: user.displayName,
+      cargo: state.cargo ?? null,
+      cargoFill: state.cargoFill ?? 0,
+      ...(typeof state.combineTankFill === 'number'
+        ? { combineTankFill: state.combineTankFill }
+        : {}),
+      ...(typeof state.combineHeaderActive === 'boolean'
+        ? { combineHeaderActive: state.combineHeaderActive }
+        : {}),
+      ...(typeof state.combineAugerOpen === 'boolean'
+        ? { combineAugerOpen: state.combineAugerOpen }
+        : {}),
+      attachedImplementId: state.attachedImplementId ?? null,
+      attachedImplementCargo: state.attachedImplementCargo ?? null,
+      attachedImplementCargoFill: state.attachedImplementCargoFill ?? 0,
+      ...(typeof state.attachedImplementDumped === 'boolean'
+        ? { attachedImplementDumped: state.attachedImplementDumped }
+        : {}),
+      ...(typeof state.attachedImplementDropped === 'boolean'
+        ? { attachedImplementDropped: state.attachedImplementDropped }
+        : {}),
       updatedAt: now,
     };
 
@@ -1261,6 +1301,28 @@ export class MultiplayerClient {
             speed: data.speed ?? 0,
             driverUid: data.driverUid ?? null,
             driverName: data.driverName ?? null,
+            cargo: data.cargo ?? null,
+            ...(typeof data.cargoFill === 'number' ? { cargoFill: data.cargoFill } : {}),
+            ...(typeof data.combineTankFill === 'number'
+              ? { combineTankFill: data.combineTankFill }
+              : {}),
+            ...(typeof data.combineHeaderActive === 'boolean'
+              ? { combineHeaderActive: data.combineHeaderActive }
+              : {}),
+            ...(typeof data.combineAugerOpen === 'boolean'
+              ? { combineAugerOpen: data.combineAugerOpen }
+              : {}),
+            attachedImplementId: data.attachedImplementId ?? null,
+            attachedImplementCargo: data.attachedImplementCargo ?? null,
+            ...(typeof data.attachedImplementCargoFill === 'number'
+              ? { attachedImplementCargoFill: data.attachedImplementCargoFill }
+              : {}),
+            ...(typeof data.attachedImplementDumped === 'boolean'
+              ? { attachedImplementDumped: data.attachedImplementDumped }
+              : {}),
+            ...(typeof data.attachedImplementDropped === 'boolean'
+              ? { attachedImplementDropped: data.attachedImplementDropped }
+              : {}),
             updatedAt: data.updatedAt ?? Date.now(),
           };
         }

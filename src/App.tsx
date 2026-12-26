@@ -255,6 +255,16 @@ export default function App() {
           z: localState.z,
           yaw: localState.yaw,
           speed: hud.speedKmh / 3.6,
+          cargo: localState.cargo,
+          cargoFill: localState.cargoFill,
+          combineTankFill: localState.combineTankFill,
+          combineHeaderActive: localState.combineHeaderActive,
+          combineAugerOpen: localState.combineAugerOpen,
+          attachedImplementId: localState.attachedImplementId,
+          attachedImplementCargo: localState.attachedImplementCargo,
+          attachedImplementCargoFill: localState.attachedImplementCargoFill,
+          attachedImplementDumped: localState.attachedImplementDumped,
+          attachedImplementDropped: localState.attachedImplementDropped,
         });
       }
     }, 250);
