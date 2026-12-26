@@ -770,23 +770,7 @@ export class FarmSceneManager {
     const lightweightGl = this.isSoftwareGl || isNativeMobile || this.isMobileDevice;
     this.lowEndGl = lightweightGl;
 
-    try {
-      this.renderer = new THREE.WebGLRenderer({
-        antialias: !lightweightGl,
-        powerPreference: this.isMobileDevice ? 'default' : 'high-performance',
-        stencil: !lightweightGl,
-        preserveDrawingBuffer: this.isSoftwareGl,
-        failIfMajorPerformanceCaveat: false,
-      });
-    } catch {
-      this.renderer = new THREE.WebGLRenderer({
-        antialias: false,
-        precision: 'mediump',
-        stencil: false,
-        powerPreference: 'default',
-        failIfMajorPerformanceCaveat: false,
-      });
-    }
+    this.renderer = this.createWebGLRendererWithFallback(lightweightGl);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = this.isSoftwareGl
       ? THREE.NoToneMapping
@@ -810,6 +794,7 @@ export class FarmSceneManager {
 
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
+    window.addEventListener('pagehide', this.handlePageHide);
 
     this.scene = new THREE.Scene();
 
@@ -9774,6 +9759,66 @@ export class FarmSceneManager {
     }
   }
 
+  private createWebGLRendererWithFallback(lightweightGl: boolean): THREE.WebGLRenderer {
+    try {
+      return new THREE.WebGLRenderer({
+        antialias: !lightweightGl,
+        alpha: false,
+        depth: true,
+        stencil: !lightweightGl,
+        powerPreference: this.isMobileDevice ? 'default' : 'high-performance',
+        preserveDrawingBuffer: this.isSoftwareGl,
+        failIfMajorPerformanceCaveat: false,
+      });
+    } catch {
+      // Fallback 2: minimal mediump context
+    }
+
+    try {
+      return new THREE.WebGLRenderer({
+        antialias: false,
+        alpha: false,
+        depth: true,
+        stencil: false,
+        precision: 'mediump',
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false,
+      });
+    } catch {
+      // Fallback 3: explicit manual WebGL2 context acquisition
+    }
+
+    const canvas = document.createElement('canvas');
+    const context =
+      canvas.getContext('webgl2', {
+        antialias: false,
+        alpha: false,
+        depth: true,
+        stencil: false,
+        failIfMajorPerformanceCaveat: false,
+      }) || canvas.getContext('webgl2');
+
+    if (!context) {
+      throw new Error('THREE.WebGLRenderer: Error creating WebGL context.');
+    }
+
+    return new THREE.WebGLRenderer({
+      canvas,
+      context,
+      antialias: false,
+      powerPreference: 'default',
+      failIfMajorPerformanceCaveat: false,
+    });
+  }
+
+  private handlePageHide = () => {
+    try {
+      this.renderer.forceContextLoss();
+    } catch {
+      // ignore
+    }
+  };
+
   public dispose() {
     this.saveGameState(false);
     this.disposed = true;
@@ -9795,6 +9840,7 @@ export class FarmSceneManager {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleWindowBlur);
     window.removeEventListener('beforeunload', this.handleBeforeUnload);
+    window.removeEventListener('pagehide', this.handlePageHide);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
 
     for (const v of this.fleet) {
@@ -9861,6 +9907,11 @@ export class FarmSceneManager {
     this.textures.dispose();
     this.envRT?.dispose();
 
+    try {
+      this.renderer.forceContextLoss();
+    } catch {
+      // ignore
+    }
     this.renderer.dispose();
     if (dom.parentNode === this.container) {
       this.container.removeChild(dom);

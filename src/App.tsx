@@ -290,6 +290,7 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [language, setLanguage] = useState<LanguageId>(() => loadSavedLanguage());
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
 
@@ -353,26 +354,45 @@ export default function App() {
       new URLSearchParams(window.location.search).get('autostart') === '1';
 
     let manager: FarmSceneManager | null = null;
-    try {
-      manager = new FarmSceneManager(mount, {
-        autostart,
-        onHudUpdate: (snapshot) => setHud(snapshot),
-        onMutedChange: (m) => setMuted(m),
-        onContextLost: () => setContextLost(true),
-        onContextRestored: () => setContextLost(false),
-      });
-      managerRef.current = manager;
-      document.getElementById('boot-splash')?.remove();
-    } catch (err) {
-      setInitError(err instanceof Error ? err.message : 'Не вдалося ініціалізувати 3D-рендер WebGL.');
-      document.getElementById('boot-splash')?.remove();
-    }
+    let cancelled = false;
+    let retryTimer: number | null = null;
+    const retryDelays = [400, 900, 1600];
+
+    const mountManager = (attempt: number) => {
+      if (cancelled) return;
+      try {
+        manager = new FarmSceneManager(mount, {
+          autostart,
+          onHudUpdate: (snapshot) => setHud(snapshot),
+          onMutedChange: (m) => setMuted(m),
+          onContextLost: () => setContextLost(true),
+          onContextRestored: () => setContextLost(false),
+        });
+        managerRef.current = manager;
+        setInitError(null);
+        setContextLost(false);
+        document.getElementById('boot-splash')?.remove();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Не вдалося ініціалізувати 3D-рендер WebGL.';
+        const isWebGlError = /webgl|context/i.test(msg);
+        if (isWebGlError && attempt < retryDelays.length) {
+          retryTimer = window.setTimeout(() => mountManager(attempt + 1), retryDelays[attempt]);
+          return;
+        }
+        setInitError(msg);
+        document.getElementById('boot-splash')?.remove();
+      }
+    };
+
+    mountManager(0);
 
     return () => {
+      cancelled = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       manager?.dispose();
       managerRef.current = null;
     };
-  }, []);
+  }, [retryNonce]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -432,7 +452,15 @@ export default function App() {
           </p>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => {
+              if (retryNonce === 0) {
+                setInitError(null);
+                setContextLost(false);
+                setRetryNonce((n) => n + 1);
+              } else {
+                window.location.reload();
+              }
+            }}
             className="cursor-pointer rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-extrabold text-stone-950 shadow-lg active:scale-95"
           >
             {TRANSLATIONS[language].reloadGame}

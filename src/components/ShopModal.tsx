@@ -160,19 +160,29 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
     const container = stageRef.current;
     if (!container) return;
 
-    const isSwGl = detectSoftwareGlQuick();
+    const isMobile = /Android|iPhone|iPad|Mobile|MolodetskaFarmaApp/i.test(navigator.userAgent);
+    const isSwGl = isMobile ? false : detectSoftwareGlQuick();
     const width = Math.max(container.clientWidth, 260);
     const height = Math.max(container.clientHeight, 200);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSwGl,
-      alpha: false,
-      preserveDrawingBuffer: isSwGl,
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSwGl && !isMobile,
+        alpha: false,
+        stencil: !isMobile,
+        preserveDrawingBuffer: isSwGl,
+        failIfMajorPerformanceCaveat: false,
+      });
+    } catch {
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
-    renderer.setPixelRatio(isSwGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(
+      isSwGl ? 1 : isMobile ? Math.min(window.devicePixelRatio || 1, 1.2) : Math.min(window.devicePixelRatio, 2),
+    );
     renderer.setSize(width, height);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -182,12 +192,15 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x14171d);
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envRT = pmrem.fromScene(roomEnv, 0.04);
-    scene.environment = envRT.texture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    let envRT: THREE.WebGLRenderTarget | null = null;
+    if (!isMobile) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      envRT = pmrem.fromScene(roomEnv, 0.04);
+      scene.environment = envRT.texture;
+      roomEnv.dispose();
+      pmrem.dispose();
+    }
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 60);
     const textures = createNivaTextures(1);
@@ -211,9 +224,11 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
     ringMesh.position.y = 0.005;
     scene.add(ringMesh);
 
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f3a34, 1.0);
+    const hemi = isMobile
+      ? new THREE.HemisphereLight(0xdbeafe, 0x3b352c, 1.4)
+      : new THREE.HemisphereLight(0xdbeafe, 0x3f3a34, 1.0);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff5e6, 2.2);
+    const key = new THREE.DirectionalLight(isMobile ? 0xfff4e0 : 0xfff5e6, 2.2);
     key.position.set(6, 9, 7);
     scene.add(key);
 
@@ -512,7 +527,8 @@ export function ShopModal({ hud, language, onClose, onClaimVehicle, onSellHijack
       ringMat.dispose();
       mats.dispose();
       textures.dispose();
-      envRT.dispose();
+      envRT?.dispose();
+      renderer.forceContextLoss();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
