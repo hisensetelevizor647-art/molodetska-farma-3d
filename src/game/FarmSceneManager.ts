@@ -753,7 +753,13 @@ export class FarmSceneManager {
     this.onMutedChange = opts.onMutedChange;
     this.onContextLostCb = opts.onContextLost;
     this.onContextRestoredCb = opts.onContextRestored;
-    this.isSoftwareGl = detectSoftwareWebGL();
+    const isMobileQuery =
+      typeof window !== 'undefined' && window.location.search.includes('mobile=1');
+    const isNativeMobile =
+      isMobileQuery ||
+      (typeof navigator !== 'undefined' && navigator.userAgent.includes('MolodetskaFarmaApp'));
+    this.isMobileDevice = isNativeMobile || detectMobileDevice();
+    this.isSoftwareGl = this.isMobileDevice ? false : detectSoftwareWebGL();
     this.audio = new FarmAudioEngine();
 
     this.farmerPose = { ...INITIAL_FARMER_POSE };
@@ -761,30 +767,22 @@ export class FarmSceneManager {
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
 
-    const isMobileQuery =
-      typeof window !== 'undefined' && window.location.search.includes('mobile=1');
-    const isNativeMobile =
-      isMobileQuery ||
-      (typeof navigator !== 'undefined' && navigator.userAgent.includes('MolodetskaFarmaApp'));
-    this.isMobileDevice = isNativeMobile || detectMobileDevice();
-    const isTouchLike =
-      typeof window !== 'undefined' &&
-      (this.isMobileDevice ||
-        (window.matchMedia?.('(pointer: coarse)').matches ?? false) ||
-        navigator.maxTouchPoints > 0);
     const lightweightGl = this.isSoftwareGl || isNativeMobile || this.isMobileDevice;
     this.lowEndGl = lightweightGl;
 
     try {
       this.renderer = new THREE.WebGLRenderer({
-        antialias: !this.isSoftwareGl,
+        antialias: !lightweightGl,
         powerPreference: this.isMobileDevice ? 'default' : 'high-performance',
+        stencil: !lightweightGl,
         preserveDrawingBuffer: this.isSoftwareGl,
         failIfMajorPerformanceCaveat: false,
       });
     } catch {
       this.renderer = new THREE.WebGLRenderer({
         antialias: false,
+        precision: 'mediump',
+        stencil: false,
         powerPreference: 'default',
         failIfMajorPerformanceCaveat: false,
       });
@@ -797,10 +795,12 @@ export class FarmSceneManager {
     this.renderer.setPixelRatio(
       this.isSoftwareGl
         ? 1
-        : Math.min(window.devicePixelRatio || 1, 1.5),
+        : this.isMobileDevice
+          ? Math.min(window.devicePixelRatio || 1, 1.35)
+          : Math.min(window.devicePixelRatio || 1, 1.5),
     );
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = !lightweightGl;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -832,14 +832,14 @@ export class FarmSceneManager {
     const aspect = width / height;
     const fov = aspect < 1 ? Math.min(76, 48 / Math.pow(aspect, 0.55)) : 48;
     this.baseCamFov = fov;
-    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, this.isSoftwareGl ? 540 : 1080);
+    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, this.isSoftwareGl ? 540 : 950);
     this.camera.updateProjectionMatrix();
     this.camera.position.set(INITIAL_FARMER_POSE.x + 8, 5.2, INITIAL_FARMER_POSE.z + 10);
 
     const maxAniso = this.isSoftwareGl ? 1 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     this.textures = createNivaTextures(maxAniso);
     this.materials = createNivaMaterials(this.textures, this.isSoftwareGl);
-    this.farmWorld = buildFarmWorld(this.scene, this.textures, this.isSoftwareGl);
+    this.farmWorld = buildFarmWorld(this.scene, this.textures, lightweightGl);
     if (this.isSoftwareGl && this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.far = Math.min(this.scene.fog.far, 520);
     }
