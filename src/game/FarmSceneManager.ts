@@ -777,7 +777,7 @@ export class FarmSceneManager {
 
     try {
       this.renderer = new THREE.WebGLRenderer({
-        antialias: !lightweightGl,
+        antialias: !this.isSoftwareGl,
         powerPreference: this.isMobileDevice ? 'default' : 'high-performance',
         preserveDrawingBuffer: this.isSoftwareGl,
         failIfMajorPerformanceCaveat: false,
@@ -797,12 +797,10 @@ export class FarmSceneManager {
     this.renderer.setPixelRatio(
       this.isSoftwareGl
         ? 1
-        : this.isMobileDevice
-          ? Math.min(window.devicePixelRatio || 1, 1.2)
-          : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.2 : 1.5),
+        : Math.min(window.devicePixelRatio || 1, 1.5),
     );
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !lightweightGl && !this.lowEndGl;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -815,7 +813,7 @@ export class FarmSceneManager {
 
     this.scene = new THREE.Scene();
 
-    if (!this.lowEndGl) {
+    if (!this.isSoftwareGl) {
       try {
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         const roomEnv = new RoomEnvironment();
@@ -825,6 +823,7 @@ export class FarmSceneManager {
         pmrem.dispose();
       } catch {
         this.envRT = null;
+        this.scene.add(new THREE.AmbientLight(0xdce8f5, 0.65));
       }
     } else {
       this.scene.add(new THREE.AmbientLight(0xdce8f5, 0.65));
@@ -833,15 +832,15 @@ export class FarmSceneManager {
     const aspect = width / height;
     const fov = aspect < 1 ? Math.min(76, 48 / Math.pow(aspect, 0.55)) : 48;
     this.baseCamFov = fov;
-    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, this.lowEndGl ? 540 : 1180);
+    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, this.isSoftwareGl ? 540 : 1080);
     this.camera.updateProjectionMatrix();
     this.camera.position.set(INITIAL_FARMER_POSE.x + 8, 5.2, INITIAL_FARMER_POSE.z + 10);
 
-    const maxAniso = this.lowEndGl ? 1 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = this.isSoftwareGl ? 1 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     this.textures = createNivaTextures(maxAniso);
-    this.materials = createNivaMaterials(this.textures, lightweightGl);
-    this.farmWorld = buildFarmWorld(this.scene, this.textures, lightweightGl);
-    if (this.lowEndGl && this.scene.fog instanceof THREE.Fog) {
+    this.materials = createNivaMaterials(this.textures, this.isSoftwareGl);
+    this.farmWorld = buildFarmWorld(this.scene, this.textures, this.isSoftwareGl);
+    if (this.isSoftwareGl && this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.far = Math.min(this.scene.fog.far, 520);
     }
 

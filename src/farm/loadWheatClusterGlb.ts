@@ -105,8 +105,8 @@ export function createWheatFieldLodUpdater(
     lastLowEnd = lowEndGl;
     hasCameraPos = true;
 
-    const farDist = lowEndGl ? 380 : 560;
-    const nearDist = lowEndGl ? 42 : 78;
+    const farDist = lowEndGl ? 520 : 620;
+    const nearDist = lowEndGl ? 58 : 78;
 
     for (const f of fields) {
       const distEdge = Math.max(0, Math.hypot(camX - f.x, camZ - f.z) - f.radius);
@@ -128,9 +128,8 @@ export function createWheatFieldLodUpdater(
           f.inst.receiveShadow = false;
           f.inst.computeBoundingSphere();
         }
-        const targetCount = lowEndGl ? Math.max(1, Math.round(fullCount * 0.55)) : fullCount;
-        if (f.inst.count !== targetCount) {
-          f.inst.count = targetCount;
+        if (f.inst.count !== fullCount) {
+          f.inst.count = fullCount;
         }
       } else {
         if (f.inst.geometry !== f.cardGeo) {

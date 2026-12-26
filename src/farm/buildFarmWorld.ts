@@ -3542,7 +3542,7 @@ export function buildFarmWorld(
 
     const treeChunks = worldGroup.userData.mapleTreeChunks as MapleTreeChunkEntry[] | undefined;
     if (treeChunks && treeChunks.length > 0) {
-      const maxTreeDist = lowEndGl ? 240 : 620;
+      const maxTreeDist = lowEndGl ? 340 : 620;
       const maxTreeDistSq = maxTreeDist * maxTreeDist;
       for (const ch of treeChunks) {
         const dx = ch.cx - camX;

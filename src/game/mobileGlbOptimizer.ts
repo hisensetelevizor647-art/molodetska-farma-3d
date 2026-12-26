@@ -10,15 +10,12 @@ const optimizedMaterials = new WeakSet<THREE.Material>();
  *   roads, decals, and vehicle details look sharp at every driving angle.
  * - Disables expensive dynamic shadow casting/receiving on mobile meshes.
  */
-export function optimizeSceneForMobileGpu(root: THREE.Object3D, lowEnd = true): void {
-  const aniso = lowEnd ? 1 : 4;
+export function optimizeSceneForMobileGpu(root: THREE.Object3D, _lowEnd = true): void {
+  const aniso = 4;
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
     if (obj.userData.__mobOpt) return;
     obj.userData.__mobOpt = true;
-
-    obj.castShadow = false;
-    obj.receiveShadow = false;
 
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {

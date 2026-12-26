@@ -32,6 +32,14 @@ import {
   type HatStyle,
   type PlayerSkinConfig,
 } from '../game/playerSkin';
+import {
+  TRANSLATIONS,
+  localizeEntityName,
+  localizeHatStyle,
+  localizeMultiplayerText,
+  localizeSkinPreset,
+  type LanguageId,
+} from '../game/i18n';
 import type { TimeOfDayId } from '../game/types';
 
 function hexCss(hex: number): string {
@@ -41,25 +49,23 @@ function hexCss(hex: number): string {
 export interface MultiplayerModalProps {
   open: boolean;
   onClose: () => void;
+  language?: LanguageId;
   currentTimeOfDay?: TimeOfDayId;
   onRemoteTimeOfDayChange?: (timeOfDay: TimeOfDayId) => void;
   onEnterSharedMap?: (mode: 'create' | 'join', roomCode: string) => void;
   client?: MultiplayerClient;
 }
 
-const TIME_OF_DAY_META: Record<TimeOfDayId, { label: string; icon: typeof Sun; badgeClass: string }> = {
+const TIME_OF_DAY_META: Record<TimeOfDayId, { icon: typeof Sun; badgeClass: string }> = {
   day: {
-    label: 'День',
     icon: Sun,
     badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
   },
   sunset: {
-    label: 'Захід',
     icon: Sunset,
     badgeClass: 'bg-orange-500/20 text-orange-200 border-orange-400/40',
   },
   night: {
-    label: 'Ніч',
     icon: Moon,
     badgeClass: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/40',
   },
@@ -68,11 +74,13 @@ const TIME_OF_DAY_META: Record<TimeOfDayId, { label: string; icon: typeof Sun; b
 export function MultiplayerModal({
   open,
   onClose,
+  language = 'sk',
   currentTimeOfDay = 'day',
   onRemoteTimeOfDayChange,
   onEnterSharedMap,
   client = multiplayerClient,
 }: MultiplayerModalProps) {
+  const t = TRANSLATIONS[language];
   const { snapshot } = useMultiplayer(client);
   const [joinCode, setJoinCode] = useState('');
   const [nickname, setNickname] = useState('');
@@ -105,6 +113,7 @@ export function MultiplayerModal({
   const missingEnvKeys = getMissingFirebaseEnvKeys();
   const activeTod = snapshot.room?.timeOfDay ?? currentTimeOfDay;
   const todMeta = TIME_OF_DAY_META[activeTod];
+  const todLabel = activeTod === 'day' ? t.day : activeTod === 'sunset' ? t.sunset : t.night;
   const TodIcon = todMeta.icon;
 
   const handleCopyCode = async () => {
@@ -143,9 +152,9 @@ export function MultiplayerModal({
               <Users className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold leading-tight">Мультиплеєр</h2>
+              <h2 className="text-lg font-bold leading-tight">{t.mpTitle}</h2>
               <p className="text-xs text-slate-400">
-                {snapshot.configured ? 'Firebase підключено' : 'Офлайн / демо-режим'}
+                {snapshot.configured ? t.mpFirebaseConnected : t.mpOfflineDemo}
               </p>
             </div>
           </div>
@@ -153,7 +162,7 @@ export function MultiplayerModal({
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
-            aria-label="Закрити"
+            aria-label={t.close}
           >
             <X className="h-5 w-5" />
           </button>
@@ -161,18 +170,16 @@ export function MultiplayerModal({
 
         {!snapshot.configured && (
           <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100">
-            <p className="font-semibold text-amber-200">Firebase ще не налаштовано</p>
+            <p className="font-semibold text-amber-200">{t.mpNotConfiguredTitle}</p>
             <p className="mt-1 text-amber-100/80">
-              Працює безпечний демо-режим. Щоб увімкнути онлайн-кімнати, додайте у{' '}
-              <code className="rounded bg-black/30 px-1 py-0.5">.env</code> змінні:{' '}
-              {missingEnvKeys.join(', ')}.
+              {t.mpNotConfiguredBody} {missingEnvKeys.join(', ')}.
             </p>
           </div>
         )}
 
         {snapshot.error && (
           <div className="mb-3 flex items-center justify-between rounded-xl border border-rose-400/30 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
-            <span>{snapshot.error}</span>
+            <span>{localizeMultiplayerText(snapshot.error, language)}</span>
             <button
               type="button"
               onClick={() => client.clearError()}
@@ -193,15 +200,15 @@ export function MultiplayerModal({
             >
               <LogIn className="h-4 w-4" />
               {snapshot.busy
-                ? 'Вхід...'
+                ? t.mpSigningIn
                 : snapshot.configured
-                  ? 'Увійти через Google'
-                  : 'Увійти (демо-профіль)'}
+                  ? t.mpSignInGoogle
+                  : t.mpSignInDemo}
             </button>
 
             <div className="flex items-center gap-2 text-[11px] text-slate-400">
               <div className="h-px flex-1 bg-white/10" />
-              <span>або швидко за імʼям</span>
+              <span>{t.mpOrByName}</span>
               <div className="h-px flex-1 bg-white/10" />
             </div>
 
@@ -215,7 +222,7 @@ export function MultiplayerModal({
                     void client.signInWithNickname(nickname);
                   }
                 }}
-                placeholder="Ваше імʼя (напр. Олександр)"
+                placeholder={t.mpNamePlaceholder}
                 className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
               />
               <button
@@ -224,7 +231,7 @@ export function MultiplayerModal({
                 onClick={() => void client.signInWithNickname(nickname)}
                 className="shrink-0 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-400 disabled:opacity-60"
               >
-                Увійти
+                {t.mpEnterBtn}
               </button>
             </div>
           </div>
@@ -246,7 +253,7 @@ export function MultiplayerModal({
                 <div>
                   <p className="text-sm font-semibold">{snapshot.user.displayName}</p>
                   <p className="text-[11px] text-slate-400">
-                    {snapshot.user.isMock ? 'Локальний профіль' : snapshot.user.email ?? 'Google'}
+                    {snapshot.user.isMock ? t.mpLocalProfile : snapshot.user.email ?? 'Google'}
                   </p>
                 </div>
               </div>
@@ -256,7 +263,7 @@ export function MultiplayerModal({
                 className="flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-white/10 hover:text-white"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                Вийти
+                {t.mpSignOutBtn}
               </button>
             </div>
 
@@ -275,10 +282,10 @@ export function MultiplayerModal({
                 >
                   <Plus className="h-4 w-4" />
                   {snapshot.busy
-                    ? 'Створення...'
+                    ? t.mpCreating
                     : onEnterSharedMap
-                      ? 'Створити нову карту'
-                      : 'Створити кімнату'}
+                      ? t.mpCreateNewMap
+                      : t.mpCreateRoom}
                 </button>
 
                 <div className="flex gap-2">
@@ -294,7 +301,7 @@ export function MultiplayerModal({
                         }
                       }
                     }}
-                    placeholder="КОД КІМНАТИ"
+                    placeholder={t.mpRoomCodePlaceholder}
                     className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-center font-mono text-sm tracking-widest text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
                   />
                   <button
@@ -309,17 +316,17 @@ export function MultiplayerModal({
                     className="shrink-0 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
                   >
                     {snapshot.busy
-                      ? 'Підключення...'
+                      ? t.mpConnecting
                       : onEnterSharedMap
-                        ? 'Приєднатися до карти'
-                        : 'Увійти'}
+                        ? t.mpJoinMap
+                        : t.mpEnterBtn}
                   </button>
                 </div>
 
                 {snapshot.savedRooms.length > 0 && (
                   <div className="rounded-xl border border-white/10 bg-white/5 p-3">
                     <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Збережені карти ({snapshot.savedRooms.length})
+                      {t.mpSavedMaps} ({snapshot.savedRooms.length})
                     </p>
                     <ul className="max-h-48 space-y-1.5 overflow-y-auto">
                       {snapshot.savedRooms.map((entry) => {
@@ -333,7 +340,7 @@ export function MultiplayerModal({
                             {isConfirming ? (
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-semibold text-rose-200">
-                                  Видалити карту <span className="font-mono">{entry.code}</span>?
+                                  {t.mpDeleteMapPrompt} <span className="font-mono">{entry.code}</span>?
                                 </span>
                                 <div className="flex shrink-0 items-center gap-1.5">
                                   <button
@@ -344,14 +351,14 @@ export function MultiplayerModal({
                                     }}
                                     className="rounded-lg bg-rose-500 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-rose-400"
                                   >
-                                    Так
+                                    {t.mpYes}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteCode(null)}
                                     className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/20"
                                   >
-                                    Ні
+                                    {t.mpNo}
                                   </button>
                                 </div>
                               </div>
@@ -363,7 +370,7 @@ export function MultiplayerModal({
                                     {entry.code}
                                   </span>
                                   <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
-                                    {entry.isHost ? 'Хост' : 'Гість'}
+                                    {entry.isHost ? t.mpHost : t.mpGuest}
                                   </span>
                                 </div>
                                 <div className="relative flex items-center gap-1">
@@ -379,11 +386,11 @@ export function MultiplayerModal({
                                     }}
                                     className="rounded-lg bg-sky-500/90 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
                                   >
-                                    Увійти
+                                    {t.mpEnterBtn}
                                   </button>
                                   <button
                                     type="button"
-                                    aria-label="Меню карти"
+                                    aria-label={t.mpMapMenuAria}
                                     onClick={() =>
                                       setMenuRoomCode((prev) =>
                                         prev === entry.code ? null : entry.code,
@@ -404,7 +411,7 @@ export function MultiplayerModal({
                                         className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
                                       >
                                         <Trash2 className="h-3.5 w-3.5" />
-                                        Видалити
+                                        {t.mpDeleteBtn}
                                       </button>
                                     </div>
                                   )}
@@ -423,7 +430,7 @@ export function MultiplayerModal({
                 <div className="flex items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3">
                   <div>
                     <p className="text-[11px] uppercase tracking-wider text-emerald-300">
-                      Код кімнати
+                      {t.mpRoomCodeLabel}
                     </p>
                     <p className="font-mono text-xl font-bold tracking-widest text-white">
                       {snapshot.room.code}
@@ -434,10 +441,10 @@ export function MultiplayerModal({
                       type="button"
                       onClick={handleCycleTime}
                       className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition hover:brightness-110 ${todMeta.badgeClass}`}
-                      title="Перемкнути синхронізований час доби"
+                      title={t.mpCycleTimeTitle}
                     >
                       <TodIcon className="h-3.5 w-3.5" />
-                      {todMeta.label}
+                      {todLabel}
                     </button>
                     <button
                       type="button"
@@ -447,12 +454,12 @@ export function MultiplayerModal({
                       {copied ? (
                         <>
                           <Check className="h-3.5 w-3.5 text-emerald-300" />
-                          Скопійовано
+                          {t.mpCopied}
                         </>
                       ) : (
                         <>
                           <Copy className="h-3.5 w-3.5" />
-                          Копіювати
+                          {t.mpCopy}
                         </>
                       )}
                     </button>
@@ -461,7 +468,7 @@ export function MultiplayerModal({
 
                 <div className="rounded-xl border border-white/10 bg-white/5 p-3">
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Гравці ({snapshot.players.length})
+                    {t.mpPlayers} ({snapshot.players.length})
                   </p>
                   <ul className="max-h-40 space-y-1.5 overflow-y-auto">
                     {snapshot.players.map((player) => (
@@ -485,7 +492,7 @@ export function MultiplayerModal({
                           {player.isHost && <Crown className="h-3.5 w-3.5 text-amber-300" />}
                         </div>
                         <span className="text-[11px] text-slate-400">
-                          {player.vehicleId ? `За кермом: ${player.vehicleId}` : 'Пішки'}
+                          {player.vehicleId ? `${t.mpDriving} ${localizeEntityName(player.vehicleId, language)}` : t.mpOnFoot}
                         </span>
                       </li>
                     ))}
@@ -500,14 +507,14 @@ export function MultiplayerModal({
                     className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Нова кімната
+                    {t.mpNewRoom}
                   </button>
                   <button
                     type="button"
                     onClick={() => void client.leaveRoom()}
                     className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25"
                   >
-                    Покинути кімнату
+                    {t.mpLeaveRoom}
                   </button>
                 </div>
               </div>
@@ -522,10 +529,10 @@ export function MultiplayerModal({
           >
             <span className="inline-flex items-center gap-1.5">
               <Palette className="h-4 w-4 text-emerald-300" />
-              Скін гравця
+              {t.mpPlayerSkin}
             </span>
             <span className="text-[11px] font-medium text-slate-400">
-              {skinOpen ? 'Згорнути ▲' : 'Налаштувати ▼'}
+              {skinOpen ? t.mpSkinCollapse : t.mpSkinCustomize}
             </span>
           </button>
 
@@ -533,7 +540,7 @@ export function MultiplayerModal({
             <div className="space-y-3 border-t border-white/10 p-3">
               {/* Live Layered SVG Avatar Preview */}
               <div className="flex items-center gap-3 rounded-lg bg-black/30 p-2.5">
-                <svg viewBox="0 0 80 120" className="h-24 w-16 shrink-0" aria-label="Попередній перегляд скіна">
+                <svg viewBox="0 0 80 120" className="h-24 w-16 shrink-0" aria-label={t.mpSkinPreviewAria}>
                   {/* Boots */}
                   <rect x="21" y="98" width="16" height="14" rx="3" fill={hexCss(activeSkin.bootsColor)} />
                   <rect x="43" y="98" width="16" height="14" rx="3" fill={hexCss(activeSkin.bootsColor)} />
@@ -580,7 +587,7 @@ export function MultiplayerModal({
 
                 <div className="flex-1 space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Моделі
+                    {t.mpSkinModels}
                   </p>
                   <div className="flex flex-col gap-1">
                     {SKIN_PRESETS.map((preset) => (
@@ -594,7 +601,7 @@ export function MultiplayerModal({
                             : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                         }`}
                       >
-                        {preset.label}
+                        {localizeSkinPreset(preset.id, preset.label, language)}
                       </button>
                     ))}
                   </div>
@@ -603,7 +610,7 @@ export function MultiplayerModal({
 
               {/* Hat Style */}
               <div>
-                <p className="mb-1 text-[11px] font-semibold text-slate-400">Головний убір</p>
+                <p className="mb-1 text-[11px] font-semibold text-slate-400">{t.mpSkinHatStyle}</p>
                 <div className="grid grid-cols-4 gap-1">
                   {HAT_STYLES.map((opt) => (
                     <button
@@ -616,7 +623,7 @@ export function MultiplayerModal({
                           : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                       }`}
                     >
-                      {opt.label}
+                      {localizeHatStyle(opt.id, opt.label, language)}
                     </button>
                   ))}
                 </div>
@@ -625,11 +632,11 @@ export function MultiplayerModal({
               {/* Modular Color Rows */}
               {(
                 [
-                  { label: 'Колір шапки', key: 'hatColor', options: HAT_COLORS },
-                  { label: 'Сорочка', key: 'shirtColor', options: SHIRT_COLORS },
-                  { label: 'Комбінезон', key: 'overallsColor', options: PANTS_COLORS },
-                  { label: 'Тон шкіри', key: 'skinColor', options: SKIN_TONES },
-                  { label: 'Чоботи', key: 'bootsColor', options: BOOTS_COLORS },
+                  { label: t.mpSkinHatColor, key: 'hatColor', options: HAT_COLORS },
+                  { label: t.mpSkinShirt, key: 'shirtColor', options: SHIRT_COLORS },
+                  { label: t.mpSkinOveralls, key: 'overallsColor', options: PANTS_COLORS },
+                  { label: t.mpSkinTone, key: 'skinColor', options: SKIN_TONES },
+                  { label: t.mpSkinBoots, key: 'bootsColor', options: BOOTS_COLORS },
                 ] as const
               ).map(({ label, key, options }) => (
                 <div key={key} className="flex items-center justify-between gap-2">
@@ -663,7 +670,7 @@ export function MultiplayerModal({
           onClick={onClose}
           className="mt-4 w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/20"
         >
-          Закрити
+          {t.close}
         </button>
       </div>
     </div>

@@ -8,21 +8,19 @@ import {
   type MultiplayerClient,
 } from '../game/multiplayer';
 
-const EMOJI_LIBRARY: Record<string, { label: string; items: string[] }> = {
+import { TRANSLATIONS, localizeMultiplayerText, type LanguageId } from '../game/i18n';
+
+const EMOJI_LIBRARY: Record<string, { items: string[] }> = {
   faces: {
-    label: 'Емоції',
     items: ['😀', '😂', '🤣', '😊', '😍', '😎', '🤩', '🥳', '😜', '🤔', '😴', '🤯', '😢', '😡', '😱', '😅'],
   },
   farm: {
-    label: 'Ферма',
     items: ['🚜', '🌾', '🌽', '🌻', '🐄', '🐖', '🐓', '🐎', '🚚', '🚛', '🚌', '🚗', '⛽', '🏠', '🛠️', '🪵'],
   },
   hands: {
-    label: 'Жести',
     items: ['👍', '👎', '👋', '🤝', '👏', '🙌', '👌', '✌️', '💪', '🙏', '🔥', '⭐', '💯', '🎉', '❤️', '💚'],
   },
   nature: {
-    label: 'Природа',
     items: ['☀️', '🌤️', '⛅', '🌧️', '⛈️', '🌙', '🌈', '🌲', '🌳', '🍀', '🌿', '🍎', '🥕', '🍞', '🥛', '🧀'],
   },
 };
@@ -31,6 +29,7 @@ type EmojiTabId = keyof typeof EMOJI_LIBRARY;
 
 export interface ChatWidgetProps {
   client?: MultiplayerClient;
+  language?: LanguageId;
   className?: string;
 }
 
@@ -67,7 +66,10 @@ function loadSavedChatPos(): ChatPos | null {
   return null;
 }
 
-export function ChatWidget({ client = multiplayerClient, className = '' }: ChatWidgetProps) {
+export function ChatWidget({ client = multiplayerClient, language = 'sk', className = '' }: ChatWidgetProps) {
+  const t = TRANSLATIONS[language];
+  const tabLabel = (tabId: EmojiTabId) =>
+    tabId === 'faces' ? t.chatTabFaces : tabId === 'farm' ? t.chatTabFarm : tabId === 'hands' ? t.chatTabHands : t.chatTabNature;
   const { snapshot } = useMultiplayer(client);
   const [open, setOpen] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
@@ -249,7 +251,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
       <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <MessageCircle className="h-4 w-4 text-emerald-300" />
-          <span className="text-sm font-semibold">Чат</span>
+          <span className="text-sm font-semibold">{t.chatTitle}</span>
           {snapshot.room && (
             <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200">
               {snapshot.room.code}
@@ -260,7 +262,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
           type="button"
           onClick={handleToggle}
           className="rounded-lg p-1 text-slate-400 transition hover:bg-white/10 hover:text-white"
-          aria-label="Згорнути чат"
+          aria-label={t.chatCollapseAria}
         >
           <X className="h-4 w-4" />
         </button>
@@ -269,7 +271,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
       <div className="flex-1 space-y-2 overflow-y-auto px-3 py-2 text-xs">
         {snapshot.messages.length === 0 ? (
           <p className="py-8 text-center text-slate-400">
-            Повідомлень поки немає. Надішліть привіт або емоцію!
+            {t.chatEmpty}
           </p>
         ) : (
           snapshot.messages.map((msg) => {
@@ -277,7 +279,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
             if (msg.kind === 'system') {
               return (
                 <div key={msg.id} className="text-center text-[11px] italic text-slate-400">
-                  {msg.text}
+                  {localizeMultiplayerText(msg.text, language)}
                 </div>
               );
             }
@@ -286,7 +288,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
                 key={msg.id}
                 className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}
               >
-                <span className="mb-0.5 text-[10px] text-slate-400">{msg.senderName}</span>
+                <span className="mb-0.5 text-[10px] text-slate-400">{localizeMultiplayerText(msg.senderName, language)}</span>
                 <div
                   className={`max-w-[85%] rounded-2xl px-3 py-1.5 ${
                     isSelf
@@ -297,7 +299,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
                   {msg.kind === 'emoji' && msg.emoji ? (
                     <span className="flex items-center gap-1.5">
                       <span className="text-base leading-none">{msg.emoji}</span>
-                      <span>{msg.text}</span>
+                      <span>{localizeMultiplayerText(msg.text, language)}</span>
                     </span>
                   ) : (
                     msg.text
@@ -325,7 +327,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
                       : 'text-slate-400 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  {EMOJI_LIBRARY[tabId].label}
+                  {tabLabel(tabId)}
                 </button>
               ))}
             </div>
@@ -344,31 +346,34 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
           </div>
         )}
         <div className="mb-2 flex items-center justify-between gap-1">
-          {QUICK_EMOJIS.map((item) => (
-            <button
-              key={item.emoji}
-              type="button"
-              disabled={!canSend}
-              onClick={() => handleEmoji(item.emoji, item.label)}
-              title={item.label}
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-base transition hover:bg-white/15 disabled:opacity-40"
-            >
-              {item.emoji}
-            </button>
-          ))}
+          {QUICK_EMOJIS.map((item) => {
+            const label = localizeMultiplayerText(item.label, language);
+            return (
+              <button
+                key={item.emoji}
+                type="button"
+                disabled={!canSend}
+                onClick={() => handleEmoji(item.emoji, item.label)}
+                title={label}
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-base transition hover:bg-white/15 disabled:opacity-40"
+              >
+                {item.emoji}
+              </button>
+            );
+          })}
         </div>
 
         <form onSubmit={handleSend} className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setEmojiPickerOpen((v) => !v)}
-            title="Бібліотека емодзі"
+            title={t.chatEmojiLibrary}
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition ${
               emojiPickerOpen
                 ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
                 : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
             }`}
-            aria-label="Бібліотека емодзі"
+            aria-label={t.chatEmojiLibrary}
           >
             <Smile className="h-4 w-4" />
           </button>
@@ -377,14 +382,14 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             disabled={!canSend}
-            placeholder={canSend ? 'Написати повідомлення...' : 'Увійдіть у мультиплеєр'}
+            placeholder={canSend ? t.chatInputPlaceholder : t.chatSignInToChat}
             className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none disabled:opacity-50"
           />
           <button
             type="submit"
             disabled={!canSend || !draft.trim()}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:opacity-40"
-            aria-label="Надіслати"
+            aria-label={t.chatSendAria}
           >
             <Send className="h-3.5 w-3.5" />
           </button>
@@ -410,10 +415,10 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
               : ''
           }`}
         >
-          <span className="font-semibold text-emerald-300">{toast.senderName}: </span>
+          <span className="font-semibold text-emerald-300">{localizeMultiplayerText(toast.senderName, language)}: </span>
           {toast.kind === 'emoji' && toast.emoji ? (
             <span className="inline-flex items-center gap-1">
-              <span className="text-base leading-none">{toast.emoji}</span> {toast.text}
+              <span className="text-base leading-none">{toast.emoji}</span> {localizeMultiplayerText(toast.text, language)}
             </span>
           ) : (
             <span className="text-slate-100">{toast.text}</span>
@@ -431,13 +436,13 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onContextMenu={(e) => e.preventDefault()}
-        title="Натисніть — відкрити чат · Затисніть — перетягнути"
+        title={t.chatBtnTooltip}
         className={`relative flex h-11 w-11 touch-none select-none items-center justify-center rounded-full border text-white shadow-lg backdrop-blur-md transition ${
           isDragging
             ? 'scale-110 cursor-grabbing border-emerald-300 bg-emerald-600/95 ring-4 ring-emerald-400/40'
             : 'cursor-grab border-white/20 bg-slate-900/85 hover:bg-emerald-600/90'
         }`}
-        aria-label="Відкрити чат"
+        aria-label={t.chatOpenAria}
       >
         <MessageCircle className="h-5 w-5" />
         {unreadCount > 0 && (

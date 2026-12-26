@@ -424,15 +424,15 @@ export default function App() {
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/85 p-6 text-center text-sm text-white">
           <p className="max-w-sm">
             {initError
-              ? `Помилка запуску 3D-сцени: ${initError}`
-              : 'Втрачено контекст WebGL. Натисніть кнопку нижче для відновлення 3D-сцени.'}
+              ? `${TRANSLATIONS[language].webglErrorPrefix} ${initError}`
+              : TRANSLATIONS[language].webglContextLost}
           </p>
           <button
             type="button"
             onClick={() => window.location.reload()}
             className="cursor-pointer rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-extrabold text-stone-950 shadow-lg active:scale-95"
           >
-            Перезавантажити гру
+            {TRANSLATIONS[language].reloadGame}
           </button>
         </div>
       )}
@@ -538,6 +538,7 @@ export default function App() {
         {hud.phase === 'title' && titleMultiplayerOpen && (
           <MultiplayerModal
             open={titleMultiplayerOpen}
+            language={language}
             onClose={() => setTitleMultiplayerOpen(false)}
             currentTimeOfDay={hud.timeOfDay}
             onRemoteTimeOfDayChange={(tod) => managerRef.current?.setTimeOfDay(tod)}

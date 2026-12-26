@@ -1331,8 +1331,8 @@ export function FarmHud({
         <button
           type="button"
           tabIndex={-1}
-          title="Мультиплеєр"
-          aria-label="Мультиплеєр"
+          title={t.mpTitle}
+          aria-label={t.mpTitle}
           onClick={(e) => {
             e.currentTarget.blur();
             setMpOpen(true);
@@ -1380,8 +1380,8 @@ export function FarmHud({
         <button
           type="button"
           tabIndex={-1}
-          title="Звук [M]"
-          aria-label={muted ? 'Увімкнути звук [M]' : 'Вимкнути звук [M]'}
+          title={t.soundBtnTitle}
+          aria-label={muted ? t.soundEnableAria : t.soundDisableAria}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleMute();
@@ -1406,8 +1406,8 @@ export function FarmHud({
         <button
           type="button"
           tabIndex={-1}
-          title="Пауза [P]"
-          aria-label="Пауза [P]"
+          title={t.pauseBtnTitle}
+          aria-label={t.pauseBtnTitle}
           onClick={(e) => {
             e.currentTarget.blur();
             onPause();
@@ -3371,9 +3371,10 @@ export function FarmHud({
           </div>
         </div>
       )}
-      <ChatWidget />
+      <ChatWidget language={language} />
       <MultiplayerModal
         open={mpOpen}
+        language={language}
         onClose={() => setMpOpen(false)}
         currentTimeOfDay={hud.timeOfDay}
         onRemoteTimeOfDayChange={onRemoteTimeOfDayChange}

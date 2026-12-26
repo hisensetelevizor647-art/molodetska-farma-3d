@@ -230,6 +230,83 @@ export interface UiTranslations {
   treeGrowingLabel: string;
   treeReadyLabel: string;
   greatForestMapLabel: string;
+
+  // Title, HUD & WebGL Fallback
+  titleMultiplayerBtn: string;
+  mpTitle: string;
+  mpPlayerDefault: string;
+  soundBtnTitle: string;
+  soundEnableAria: string;
+  soundDisableAria: string;
+  pauseBtnTitle: string;
+  webglErrorPrefix: string;
+  webglContextLost: string;
+  reloadGame: string;
+
+  // Multiplayer Modal
+  mpFirebaseConnected: string;
+  mpOfflineDemo: string;
+  mpNotConfiguredTitle: string;
+  mpNotConfiguredBody: string;
+  mpSigningIn: string;
+  mpSignInGoogle: string;
+  mpSignInDemo: string;
+  mpOrByName: string;
+  mpNamePlaceholder: string;
+  mpEnterBtn: string;
+  mpLocalProfile: string;
+  mpSignOutBtn: string;
+  mpCreating: string;
+  mpCreateNewMap: string;
+  mpCreateRoom: string;
+  mpRoomCodePlaceholder: string;
+  mpConnecting: string;
+  mpJoinMap: string;
+  mpSavedMaps: string;
+  mpDeleteMapPrompt: string;
+  mpYes: string;
+  mpNo: string;
+  mpHost: string;
+  mpGuest: string;
+  mpMapMenuAria: string;
+  mpDeleteBtn: string;
+  mpRoomCodeLabel: string;
+  mpCycleTimeTitle: string;
+  mpCopied: string;
+  mpCopy: string;
+  mpPlayers: string;
+  mpDriving: string;
+  mpOnFoot: string;
+  mpNewRoom: string;
+  mpLeaveRoom: string;
+
+  // Player Skin Customizer
+  mpPlayerSkin: string;
+  mpSkinCollapse: string;
+  mpSkinCustomize: string;
+  mpSkinPreviewAria: string;
+  mpSkinModels: string;
+  mpSkinHatStyle: string;
+  mpSkinHatColor: string;
+  mpSkinShirt: string;
+  mpSkinOveralls: string;
+  mpSkinTone: string;
+  mpSkinBoots: string;
+
+  // Chat Widget
+  chatTitle: string;
+  chatCollapseAria: string;
+  chatOpenAria: string;
+  chatEmpty: string;
+  chatTabFaces: string;
+  chatTabFarm: string;
+  chatTabHands: string;
+  chatTabNature: string;
+  chatEmojiLibrary: string;
+  chatInputPlaceholder: string;
+  chatSignInToChat: string;
+  chatSendAria: string;
+  chatBtnTooltip: string;
 }
 
 export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
@@ -452,6 +529,75 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     treeGrowingLabel: 'Strom rastie:',
     treeReadyLabel: 'Zrelý strom (100%)',
     greatForestMapLabel: 'LES',
+    titleMultiplayerBtn: 'Multiplayer (Spoločná mapa)',
+    mpTitle: 'Multiplayer',
+    mpPlayerDefault: 'Hráč',
+    soundBtnTitle: 'Zvuk [M]',
+    soundEnableAria: 'Zapnúť zvuk [M]',
+    soundDisableAria: 'Vypnúť zvuk [M]',
+    pauseBtnTitle: 'Pauza [P]',
+    webglErrorPrefix: 'Chyba spustenia 3D scény:',
+    webglContextLost: 'Kontext WebGL sa stratil. Kliknite na tlačidlo nižšie pre obnovenie 3D scény.',
+    reloadGame: 'Znova načítať hru',
+    mpFirebaseConnected: 'Firebase pripojený',
+    mpOfflineDemo: 'Offline / demo režim',
+    mpNotConfiguredTitle: 'Firebase ešte nie je nastavený',
+    mpNotConfiguredBody: 'Beží bezpečný demo režim. Pre online miestnosti pridajte premenné do súboru .env:',
+    mpSigningIn: 'Prihlasovanie...',
+    mpSignInGoogle: 'Prihlásiť sa cez Google',
+    mpSignInDemo: 'Prihlásiť sa (demo profil)',
+    mpOrByName: 'alebo rýchlo podľa mena',
+    mpNamePlaceholder: 'Vaše meno (napr. Peter)',
+    mpEnterBtn: 'Vstúpiť',
+    mpLocalProfile: 'Lokálny profil',
+    mpSignOutBtn: 'Odhlásiť sa',
+    mpCreating: 'Vytváranie...',
+    mpCreateNewMap: 'Vytvoriť novú mapu',
+    mpCreateRoom: 'Vytvoriť miestnosť',
+    mpRoomCodePlaceholder: 'KÓD MIESTNOSTI',
+    mpConnecting: 'Pripájanie...',
+    mpJoinMap: 'Pripojiť sa k mape',
+    mpSavedMaps: 'Uložené mapy',
+    mpDeleteMapPrompt: 'Odstrániť mapu',
+    mpYes: 'Áno',
+    mpNo: 'Nie',
+    mpHost: 'Hostiteľ',
+    mpGuest: 'Hosť',
+    mpMapMenuAria: 'Menu mapy',
+    mpDeleteBtn: 'Odstrániť',
+    mpRoomCodeLabel: 'Kód miestnosti',
+    mpCycleTimeTitle: 'Prepnúť synchronizovaný čas dňa',
+    mpCopied: 'Skopírované',
+    mpCopy: 'Kopírovať',
+    mpPlayers: 'Hráči',
+    mpDriving: 'Šoféruje:',
+    mpOnFoot: 'Pešo',
+    mpNewRoom: 'Nová miestnosť',
+    mpLeaveRoom: 'Opustiť miestnosť',
+    mpPlayerSkin: 'Vzhľad hráča',
+    mpSkinCollapse: 'Zbaliť ▲',
+    mpSkinCustomize: 'Upraviť ▼',
+    mpSkinPreviewAria: 'Náhľad postavy',
+    mpSkinModels: 'Modely',
+    mpSkinHatStyle: 'Pokrývka hlavy',
+    mpSkinHatColor: 'Farba čiapky',
+    mpSkinShirt: 'Košeľa',
+    mpSkinOveralls: 'Montérky',
+    mpSkinTone: 'Odtieň pokožky',
+    mpSkinBoots: 'Čižmy',
+    chatTitle: 'Čet',
+    chatCollapseAria: 'Zbaliť čet',
+    chatOpenAria: 'Otvoriť čet',
+    chatEmpty: 'Zatiaľ žiadne správy. Pošlite pozdrav alebo emóciu!',
+    chatTabFaces: 'Emócie',
+    chatTabFarm: 'Farma',
+    chatTabHands: 'Gestá',
+    chatTabNature: 'Príroda',
+    chatEmojiLibrary: 'Knižnica emoji',
+    chatInputPlaceholder: 'Napísať správu...',
+    chatSignInToChat: 'Prihláste sa do multiplayeru',
+    chatSendAria: 'Odoslať',
+    chatBtnTooltip: 'Klik — otvoriť čet · Podržať — presunúť',
   },
 
   uk: {
@@ -673,6 +819,75 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     treeGrowingLabel: 'Дерево росте:',
     treeReadyLabel: 'Дозріле дерево (100%)',
     greatForestMapLabel: 'ЛІС',
+    titleMultiplayerBtn: 'Мультиплеєр (Спільна карта)',
+    mpTitle: 'Мультиплеєр',
+    mpPlayerDefault: 'Гравець',
+    soundBtnTitle: 'Звук [M]',
+    soundEnableAria: 'Увімкнути звук [M]',
+    soundDisableAria: 'Вимкнути звук [M]',
+    pauseBtnTitle: 'Пауза [P]',
+    webglErrorPrefix: 'Помилка запуску 3D-сцени:',
+    webglContextLost: 'Втрачено контекст WebGL. Натисніть кнопку нижче для відновлення 3D-сцени.',
+    reloadGame: 'Перезавантажити гру',
+    mpFirebaseConnected: 'Firebase підключено',
+    mpOfflineDemo: 'Офлайн / демо-режим',
+    mpNotConfiguredTitle: 'Firebase ще не налаштовано',
+    mpNotConfiguredBody: 'Працює безпечний демо-режим. Щоб увімкнути онлайн-кімнати, додайте у .env змінні:',
+    mpSigningIn: 'Вхід...',
+    mpSignInGoogle: 'Увійти через Google',
+    mpSignInDemo: 'Увійти (демо-профіль)',
+    mpOrByName: 'або швидко за імʼям',
+    mpNamePlaceholder: 'Ваше імʼя (напр. Олександр)',
+    mpEnterBtn: 'Увійти',
+    mpLocalProfile: 'Локальний профіль',
+    mpSignOutBtn: 'Вийти',
+    mpCreating: 'Створення...',
+    mpCreateNewMap: 'Створити нову карту',
+    mpCreateRoom: 'Створити кімнату',
+    mpRoomCodePlaceholder: 'КОД КІМНАТИ',
+    mpConnecting: 'Підключення...',
+    mpJoinMap: 'Приєднатися до карти',
+    mpSavedMaps: 'Збережені карти',
+    mpDeleteMapPrompt: 'Видалити карту',
+    mpYes: 'Так',
+    mpNo: 'Ні',
+    mpHost: 'Хост',
+    mpGuest: 'Гість',
+    mpMapMenuAria: 'Меню карти',
+    mpDeleteBtn: 'Видалити',
+    mpRoomCodeLabel: 'Код кімнати',
+    mpCycleTimeTitle: 'Перемкнути синхронізований час доби',
+    mpCopied: 'Скопійовано',
+    mpCopy: 'Копіювати',
+    mpPlayers: 'Гравці',
+    mpDriving: 'За кермом:',
+    mpOnFoot: 'Пішки',
+    mpNewRoom: 'Нова кімната',
+    mpLeaveRoom: 'Покинути кімнату',
+    mpPlayerSkin: 'Скін гравця',
+    mpSkinCollapse: 'Згорнути ▲',
+    mpSkinCustomize: 'Налаштувати ▼',
+    mpSkinPreviewAria: 'Попередній перегляд скіна',
+    mpSkinModels: 'Моделі',
+    mpSkinHatStyle: 'Головний убір',
+    mpSkinHatColor: 'Колір шапки',
+    mpSkinShirt: 'Сорочка',
+    mpSkinOveralls: 'Комбінезон',
+    mpSkinTone: 'Тон шкіри',
+    mpSkinBoots: 'Чоботи',
+    chatTitle: 'Чат',
+    chatCollapseAria: 'Згорнути чат',
+    chatOpenAria: 'Відкрити чат',
+    chatEmpty: 'Повідомлень поки немає. Надішліть привіт або емоцію!',
+    chatTabFaces: 'Емоції',
+    chatTabFarm: 'Ферма',
+    chatTabHands: 'Жести',
+    chatTabNature: 'Природа',
+    chatEmojiLibrary: 'Бібліотека емодзі',
+    chatInputPlaceholder: 'Написати повідомлення...',
+    chatSignInToChat: 'Увійдіть у мультиплеєр',
+    chatSendAria: 'Надіслати',
+    chatBtnTooltip: 'Натисніть — відкрити чат · Затисніть — перетягнути',
   },
 
   en: {
@@ -894,6 +1109,75 @@ export const TRANSLATIONS: Record<LanguageId, UiTranslations> = {
     treeGrowingLabel: 'Tree growing:',
     treeReadyLabel: 'Mature tree (100%)',
     greatForestMapLabel: 'FOREST',
+    titleMultiplayerBtn: 'Multiplayer (Shared Map)',
+    mpTitle: 'Multiplayer',
+    mpPlayerDefault: 'Player',
+    soundBtnTitle: 'Sound [M]',
+    soundEnableAria: 'Unmute sound [M]',
+    soundDisableAria: 'Mute sound [M]',
+    pauseBtnTitle: 'Pause [P]',
+    webglErrorPrefix: '3D scene startup error:',
+    webglContextLost: 'WebGL context was lost. Click below to reload the 3D scene.',
+    reloadGame: 'Reload Game',
+    mpFirebaseConnected: 'Firebase connected',
+    mpOfflineDemo: 'Offline / demo mode',
+    mpNotConfiguredTitle: 'Firebase is not configured yet',
+    mpNotConfiguredBody: 'Running in safe demo mode. To enable online rooms, add these variables to .env:',
+    mpSigningIn: 'Signing in...',
+    mpSignInGoogle: 'Sign in with Google',
+    mpSignInDemo: 'Sign in (demo profile)',
+    mpOrByName: 'or quick join by name',
+    mpNamePlaceholder: 'Your name (e.g. Alex)',
+    mpEnterBtn: 'Enter',
+    mpLocalProfile: 'Local profile',
+    mpSignOutBtn: 'Sign out',
+    mpCreating: 'Creating...',
+    mpCreateNewMap: 'Create New Map',
+    mpCreateRoom: 'Create Room',
+    mpRoomCodePlaceholder: 'ROOM CODE',
+    mpConnecting: 'Connecting...',
+    mpJoinMap: 'Join Map',
+    mpSavedMaps: 'Saved Maps',
+    mpDeleteMapPrompt: 'Delete map',
+    mpYes: 'Yes',
+    mpNo: 'No',
+    mpHost: 'Host',
+    mpGuest: 'Guest',
+    mpMapMenuAria: 'Map menu',
+    mpDeleteBtn: 'Delete',
+    mpRoomCodeLabel: 'Room code',
+    mpCycleTimeTitle: 'Switch synced time of day',
+    mpCopied: 'Copied',
+    mpCopy: 'Copy',
+    mpPlayers: 'Players',
+    mpDriving: 'Driving:',
+    mpOnFoot: 'On foot',
+    mpNewRoom: 'New Room',
+    mpLeaveRoom: 'Leave Room',
+    mpPlayerSkin: 'Player Skin',
+    mpSkinCollapse: 'Collapse ▲',
+    mpSkinCustomize: 'Customize ▼',
+    mpSkinPreviewAria: 'Skin preview',
+    mpSkinModels: 'Presets',
+    mpSkinHatStyle: 'Headwear',
+    mpSkinHatColor: 'Hat color',
+    mpSkinShirt: 'Shirt',
+    mpSkinOveralls: 'Overalls',
+    mpSkinTone: 'Skin tone',
+    mpSkinBoots: 'Boots',
+    chatTitle: 'Chat',
+    chatCollapseAria: 'Collapse chat',
+    chatOpenAria: 'Open chat',
+    chatEmpty: 'No messages yet. Send a hello or reaction!',
+    chatTabFaces: 'Faces',
+    chatTabFarm: 'Farm',
+    chatTabHands: 'Hands',
+    chatTabNature: 'Nature',
+    chatEmojiLibrary: 'Emoji library',
+    chatInputPlaceholder: 'Type a message...',
+    chatSignInToChat: 'Sign in to multiplayer',
+    chatSendAria: 'Send',
+    chatBtnTooltip: 'Tap — open chat · Hold — drag',
   },
 };
 
@@ -1002,6 +1286,10 @@ const ENTITY_REPLACEMENTS: Record<Exclude<LanguageId, 'uk'>, [string, string][]>
     ['Бочка', 'Cisterna'],
     ['Тюкувач', 'Lis na balíky'],
     ['Тюкопідбирач', 'Zberač balíkov'],
+    ['Косарка для трави Kuhn GMD 400', 'Kosačka na trávu Kuhn GMD 400'],
+    ['Косарку Kuhn GMD 400', 'Kosačku Kuhn GMD 400'],
+    ['Косарка для трави', 'Kosačka na trávu'],
+    ['Косарка', 'Kosačka'],
     ['Жатка', 'Žacia lišta'],
     ['Лісозаготівельний харвестер', 'Lesný harvestor'],
     ['Форвардер-лісовоз', 'Lesný vývozný traktor'],
@@ -1120,6 +1408,10 @@ const ENTITY_REPLACEMENTS: Record<Exclude<LanguageId, 'uk'>, [string, string][]>
     ['Бочка', 'Tanker'],
     ['Тюкувач', 'Baler'],
     ['Тюкопідбирач', 'Bale Collector'],
+    ['Косарка для трави Kuhn GMD 400', 'Grass Mower Kuhn GMD 400'],
+    ['Косарку Kuhn GMD 400', 'Mower Kuhn GMD 400'],
+    ['Косарка для трави', 'Grass Mower'],
+    ['Косарка', 'Mower'],
     ['Жатка', 'Header'],
     ['Лісозаготівельний харвестер', 'Forestry Harvester'],
     ['Форвардер-лісовоз', 'Timber Forwarder'],
@@ -1278,6 +1570,122 @@ export function localizeBanner(raw: string, lang: LanguageId): string {
   if (!raw || lang === 'uk') return raw;
   let out = localizeEntityName(raw, lang);
   for (const [src, dst] of BANNER_REPLACEMENTS[lang]) {
+    if (out.includes(src)) {
+      out = out.split(src).join(dst);
+    }
+  }
+  return out;
+}
+
+const SKIN_PRESET_LABELS: Record<Exclude<LanguageId, 'uk'>, Record<string, string>> = {
+  sk: {
+    classic_farmer: 'Klasický farmár',
+    tractor_mechanic: 'Mechanik-traktorista',
+    pro_agronomist: 'Agronóm-profík',
+  },
+  en: {
+    classic_farmer: 'Classic Farmer',
+    tractor_mechanic: 'Tractor Mechanic',
+    pro_agronomist: 'Pro Agronomist',
+  },
+};
+
+const HAT_STYLE_LABELS: Record<Exclude<LanguageId, 'uk'>, Record<string, string>> = {
+  sk: {
+    straw: 'Slamený',
+    cap: 'Šiltovka',
+    helmet: 'Prilba',
+    none: 'Bez čiapky',
+  },
+  en: {
+    straw: 'Straw Hat',
+    cap: 'Cap',
+    helmet: 'Helmet',
+    none: 'No Hat',
+  },
+};
+
+export function localizeSkinPreset(id: string, fallback: string, lang: LanguageId): string {
+  if (lang === 'uk') return fallback;
+  return SKIN_PRESET_LABELS[lang][id] ?? fallback;
+}
+
+export function localizeHatStyle(id: string, fallback: string, lang: LanguageId): string {
+  if (lang === 'uk') return fallback;
+  return HAT_STYLE_LABELS[lang][id] ?? fallback;
+}
+
+const MP_REPLACEMENTS: Record<Exclude<LanguageId, 'uk'>, [string, string][]> = {
+  sk: [
+    ['Клас!', 'Super!'],
+    ['Ха-ха!', 'Haha!'],
+    ['Поїхали!', 'Poďme!'],
+    ['Вогонь!', 'Pecka!'],
+    ['Привіт!', 'Ahoj!'],
+    ['Дякую!', 'Vďaka!'],
+    ['Система', 'Systém'],
+    ['Фермер', 'Farmár'],
+    ['створив(ла) кімнату', 'vytvoril(a) miestnosť'],
+    ['приєднався(лася) до кімнати.', 'sa pripojil(a) do miestnosti.'],
+    ['покинув(ла) кімнату.', 'opustil(a) miestnosť.'],
+    ['створено (офлайн-режим).', 'vytvorená (offline režim).'],
+    ['Ви приєдналися до кімнати', 'Pripojili ste sa do miestnosti'],
+    ['(офлайн-режим).', '(offline režim).'],
+    ['не знайдено.', 'sa nenašla.'],
+    ['Кімнату', 'Miestnosť'],
+    ['Введіть коректний 6-символьний код кімнати.', 'Zadajte platný 6-znakový kód miestnosti.'],
+    ['Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.', 'Server neodpovedá. Skontrolujte internet a skúste znova.'],
+    ['Сервер авторизації не відповідає.', 'Overovací server neodpovedá.'],
+    ['Сервер бази даних тимчасово недоступний. Перевірте підключення до інтернету.', 'Databázový server je dočasne nedostupný. Skontrolujte pripojenie.'],
+    ['Не вдалося зареєструвати гравця у кімнаті.', 'Nepodarilo sa zaregistrovať hráča v miestnosti.'],
+    ['Не вдалося зберегти імʼя профілю.', 'Nepodarilo sa uložiť meno profilu.'],
+    ['Вхід через Google скасовано.', 'Prihlásenie cez Google bolo zrušené.'],
+    ['Вхід через Google скасовано', 'Prihlásenie cez Google bolo zrušené'],
+    ['Час очікування Google-входу вичерпано. Спробуйте швидкий вхід за імʼям.', 'Čas prihlásenia cez Google vypršal. Skúste rýchle prihlásenie menom.'],
+    ['Браузер заблокував вікно входу. Дозвольте спливаючі вікна або увійдіть за імʼям.', 'Prehliadač zablokoval okno prihlásenia. Povoľte vyskakovacie okná alebo použite meno.'],
+    ['Цей домен не дозволено в Firebase Auth. Увійдіть швидко за імʼям.', 'Táto doména nie je povolená vo Firebase Auth. Prihláste sa menom.'],
+    ['Немає зʼєднання з мережею. Перевірте інтернет.', 'Žiadne sieťové pripojenie. Skontrolujte internet.'],
+    ['Цей спосіб входу вимкнено у Firebase Console.', 'Tento spôsob prihlásenia je vo Firebase vypnutý.'],
+    ['Немає доступу до бази даних кімнат. Перевірте правила безпеки Firestore.', 'Prístup k databáze miestností bol zamietnutý.'],
+  ],
+  en: [
+    ['Клас!', 'Nice!'],
+    ['Ха-ха!', 'Haha!'],
+    ['Поїхали!', 'Let’s go!'],
+    ['Вогонь!', 'Fire!'],
+    ['Привіт!', 'Hello!'],
+    ['Дякую!', 'Thanks!'],
+    ['Система', 'System'],
+    ['Фермер', 'Farmer'],
+    ['створив(ла) кімнату', 'created room'],
+    ['приєднався(лася) до кімнати.', 'joined the room.'],
+    ['покинув(ла) кімнату.', 'left the room.'],
+    ['створено (офлайн-режим).', 'created (offline mode).'],
+    ['Ви приєдналися до кімнати', 'You joined room'],
+    ['(офлайн-режим).', '(offline mode).'],
+    ['не знайдено.', 'not found.'],
+    ['Кімнату', 'Room'],
+    ['Введіть коректний 6-символьний код кімнати.', 'Enter a valid 6-character room code.'],
+    ['Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.', 'Server is not responding. Check your internet and try again.'],
+    ['Сервер авторизації не відповідає.', 'Auth server is not responding.'],
+    ['Сервер бази даних тимчасово недоступний. Перевірте підключення до інтернету.', 'Database server is temporarily unavailable. Check your connection.'],
+    ['Не вдалося зареєструвати гравця у кімнаті.', 'Could not register player in room.'],
+    ['Не вдалося зберегти імʼя профілю.', 'Could not save profile name.'],
+    ['Вхід через Google скасовано.', 'Google sign-in was cancelled.'],
+    ['Вхід через Google скасовано', 'Google sign-in was cancelled'],
+    ['Час очікування Google-входу вичерпано. Спробуйте швидкий вхід за імʼям.', 'Google sign-in timed out. Try quick sign-in by name.'],
+    ['Браузер заблокував вікно входу. Дозвольте спливаючі вікна або увійдіть за імʼям.', 'Browser blocked the sign-in popup. Allow popups or sign in by name.'],
+    ['Цей домен не дозволено в Firebase Auth. Увійдіть швидко за імʼям.', 'This domain is not authorized in Firebase Auth. Sign in by name.'],
+    ['Немає зʼєднання з мережею. Перевірте інтернет.', 'No network connection. Check your internet.'],
+    ['Цей спосіб входу вимкнено у Firebase Console.', 'This sign-in method is disabled in Firebase Console.'],
+    ['Немає доступу до бази даних кімнат. Перевірте правила безпеки Firestore.', 'Permission denied for room database.'],
+  ],
+};
+
+export function localizeMultiplayerText(raw: string, lang: LanguageId): string {
+  if (!raw || lang === 'uk') return raw;
+  let out = raw;
+  for (const [src, dst] of MP_REPLACEMENTS[lang]) {
     if (out.includes(src)) {
       out = out.split(src).join(dst);
     }
