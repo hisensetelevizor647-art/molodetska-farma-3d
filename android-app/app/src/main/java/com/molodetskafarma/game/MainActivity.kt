@@ -447,13 +447,6 @@ private fun ComposeGameShell(
                                 color = Color(0xFF4ADE80),
                                 trackColor = Color(0x33FFFFFF),
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "OpenGL ES 2.0 · ${gpuInfo.renderer.take(32)} · ${(gpuInfo.totalRamMb / 1024f).let { String.format("%.1f", it) }} GB RAM",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                            )
                         }
                     }
                 }

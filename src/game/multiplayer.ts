@@ -164,12 +164,12 @@ export interface QuickEmojiOption {
 }
 
 export const QUICK_EMOJIS: readonly QuickEmojiOption[] = [
-  { emoji: 'thumbs_up', label: 'Клас!' },
-  { emoji: 'laugh', label: 'Ха-ха!' },
-  { emoji: 'tractor', label: 'Поїхали!' },
-  { emoji: 'flame', label: 'Вогонь!' },
-  { emoji: 'hand_wave', label: 'Привіт!' },
-  { emoji: 'heart', label: 'Дякую!' },
+  { emoji: '👍', label: 'Клас!' },
+  { emoji: '😂', label: 'Ха-ха!' },
+  { emoji: '🚜', label: 'Поїхали!' },
+  { emoji: '🔥', label: 'Вогонь!' },
+  { emoji: '👋', label: 'Привіт!' },
+  { emoji: '❤️', label: 'Дякую!' },
 ];
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

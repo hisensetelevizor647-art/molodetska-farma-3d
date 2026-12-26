@@ -534,8 +534,8 @@ export function buildGaz66FromGlb(
 
   // Front headlights, front amber blinkers & rear taillight/turn clusters
   for (const side of [-1, 1] as const) {
-    add(tiltGroup, new THREE.CircleGeometry(0.085, 18), headLensMat, side * 0.76, 1.32, 2.67);
-    add(tiltGroup, new THREE.CircleGeometry(0.042, 12), amberMat, side * 0.76, 1.50, 2.65);
+    add(tiltGroup, new THREE.CircleGeometry(0.095, 18), headLensMat, side > 0 ? 0.72 : -0.82, 1.13, 2.675);
+    add(tiltGroup, new THREE.CircleGeometry(0.045, 12), amberMat, side > 0 ? 0.74 : -0.84, 1.36, 2.668);
     add(tiltGroup, new THREE.BoxGeometry(0.28, 0.11, 0.06), matteBlack, side * 0.82, 1.02, -2.89);
     add(tiltGroup, new THREE.BoxGeometry(0.14, 0.075, 0.02), tailRedMat, side * 0.78, 1.02, -2.92);
     add(tiltGroup, new THREE.BoxGeometry(0.09, 0.075, 0.02), amberMat, side * 0.90, 1.02, -2.92);
@@ -600,7 +600,7 @@ export function buildGaz66FromGlb(
     const spots: THREE.SpotLight[] = [];
     for (const side of [-1, 1] as const) {
       const spot = new THREE.SpotLight(0xfff1cf, 0, 48, Math.PI / 5.2, 0.52, 1.35);
-      spot.position.set(side * 0.78, 1.32, 2.74);
+      spot.position.set(side * 0.78, 1.14, 2.74);
       const target = new THREE.Object3D();
       target.position.set(side * 0.80, 0.1, 18.0);
       tiltGroup.add(spot, target);

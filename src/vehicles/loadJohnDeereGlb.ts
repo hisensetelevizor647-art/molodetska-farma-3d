@@ -47,7 +47,7 @@ type BucketKey =
   | 'doorL'
   | 'doorR';
 
-type MatKind = 'paint' | 'rimYellow' | 'glass' | 'headlight' | 'taillight' | 'turnL' | 'turnR' | 'orig';
+type MatKind = 'paint' | 'blackFront' | 'rimYellow' | 'glass' | 'headlight' | 'taillight' | 'turnL' | 'turnR' | 'orig';
 
 interface MergedPart {
   geometry: THREE.BufferGeometry;
@@ -83,6 +83,95 @@ let templatePromise: Promise<JohnDeereTemplate> | null = null;
 
 function normName(s: string | undefined | null): string {
   return (s || '').replace(/[\s._-]/g, '').toLowerCase();
+}
+
+function splitGeometryByAbsX(
+  src: THREE.BufferGeometry,
+  splitAbsX: number,
+): { inner: THREE.BufferGeometry | null; outer: THREE.BufferGeometry | null } {
+  const nonIdx = src.index ? src.toNonIndexed() : src;
+  const pos = nonIdx.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!pos || pos.count < 3) {
+    if (src.index) nonIdx.dispose();
+    return { inner: null, outer: null };
+  }
+  const norm = nonIdx.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const inPos: number[] = [];
+  const inNorm: number[] = [];
+  const outPos: number[] = [];
+  const outNorm: number[] = [];
+
+  type Vtx = { px: number; py: number; pz: number; nx: number; ny: number; nz: number; d: number };
+  const lerpV = (a: Vtx, b: Vtx, t: number): Vtx => ({
+    px: a.px + (b.px - a.px) * t,
+    py: a.py + (b.py - a.py) * t,
+    pz: a.pz + (b.pz - a.pz) * t,
+    nx: a.nx + (b.nx - a.nx) * t,
+    ny: a.ny + (b.ny - a.ny) * t,
+    nz: a.nz + (b.nz - a.nz) * t,
+    d: splitAbsX,
+  });
+  const pushTri = (a: Vtx, b: Vtx, c: Vtx, isInner: boolean) => {
+    const tp = isInner ? inPos : outPos;
+    const tn = isInner ? inNorm : outNorm;
+    for (const v of [a, b, c]) {
+      tp.push(v.px, v.py, v.pz);
+      if (norm) tn.push(v.nx, v.ny, v.nz);
+    }
+  };
+
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    const verts: Vtx[] = [0, 1, 2].map((k) => {
+      const idx = i + k;
+      const px = pos.getX(idx);
+      return {
+        px,
+        py: pos.getY(idx),
+        pz: pos.getZ(idx),
+        nx: norm ? norm.getX(idx) : 0,
+        ny: norm ? norm.getY(idx) : 1,
+        nz: norm ? norm.getZ(idx) : 0,
+        d: Math.abs(px),
+      };
+    });
+    const flags = verts.map((v) => v.d < splitAbsX);
+    const inCount = (flags[0] ? 1 : 0) + (flags[1] ? 1 : 0) + (flags[2] ? 1 : 0);
+    if (inCount === 3) {
+      pushTri(verts[0], verts[1], verts[2], true);
+    } else if (inCount === 0) {
+      pushTri(verts[0], verts[1], verts[2], false);
+    } else {
+      // Exact plane clip against |x| = splitAbsX so the green/black seam is razor-straight
+      const soloIsInner = inCount === 1;
+      const soloIdx = flags.findIndex((f) => f === soloIsInner);
+      const v0 = verts[soloIdx];
+      const v1 = verts[(soloIdx + 1) % 3];
+      const v2 = verts[(soloIdx + 2) % 3];
+      const t01 = (splitAbsX - v0.d) / (v1.d - v0.d || 1e-6);
+      const t02 = (splitAbsX - v0.d) / (v2.d - v0.d || 1e-6);
+      const p01 = lerpV(v0, v1, t01);
+      const p02 = lerpV(v0, v2, t02);
+      pushTri(v0, p01, p02, soloIsInner);
+      pushTri(p01, v1, v2, !soloIsInner);
+      pushTri(p01, v2, p02, !soloIsInner);
+    }
+  }
+  if (src.index) nonIdx.dispose();
+
+  const makeGeo = (pArr: number[], nArr: number[]): THREE.BufferGeometry | null => {
+    if (pArr.length === 0) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
+    if (nArr.length === pArr.length) {
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
+    } else {
+      g.computeVertexNormals();
+    }
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  };
+  return { inner: makeGeo(inPos, inNorm), outer: makeGeo(outPos, outNorm) };
 }
 
 function flipTriangleWinding(geo: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -366,6 +455,67 @@ function loadJohnDeereTemplate(): Promise<JohnDeereTemplate> {
             }
 
             const { matKind, matKey } = classifyMaterial(origMat, tmpCenter.x, bucket);
+            const isBlackFront =
+              bucket === 'body' &&
+              matKind === 'paint' &&
+              tmpCenter.z > 2.38 &&
+              tmpCenter.y < 1.85;
+            const isRearFender =
+              bucket === 'body' &&
+              matKind === 'orig' &&
+              !(origMat instanceof THREE.MeshStandardMaterial && Boolean(origMat.map)) &&
+              !(Boolean(origMat?.transparent) && origMat.opacity < 0.99) &&
+              tmpCenter.z < -0.15 &&
+              tmpCenter.z > -1.85 &&
+              tmpCenter.y > 1.05 &&
+              tmpCenter.y < 1.98 &&
+              Math.abs(tmpCenter.x) > 0.44;
+            if (isRearFender && tmpBox.max.x - tmpBox.min.x > 0.20) {
+              const midAbsX = (Math.abs(tmpBox.min.x) + Math.abs(tmpBox.max.x)) * 0.5;
+              const { inner, outer } = splitGeometryByAbsX(gameGeo, midAbsX);
+              gameGeo.dispose();
+              if (inner && inner.boundingBox) {
+                staged.push({
+                  bucket,
+                  isMudguard,
+                  geometry: inner,
+                  matKind: 'paint',
+                  matKey: 'paint',
+                  origMaterial: origMat,
+                  hasMap: false,
+                  isTransparent: false,
+                  box: inner.boundingBox.clone(),
+                  matNameNorm,
+                });
+              }
+              if (outer && outer.boundingBox) {
+                staged.push({
+                  bucket,
+                  isMudguard,
+                  geometry: outer,
+                  matKind: 'blackFront',
+                  matKey: 'blackFront',
+                  origMaterial: origMat,
+                  hasMap: false,
+                  isTransparent: false,
+                  box: outer.boundingBox.clone(),
+                  matNameNorm,
+                });
+              }
+              return;
+            }
+            const isInnerRearFender = isRearFender && Math.abs(tmpCenter.x) < 0.80;
+            const isOuterRearFender = isRearFender && Math.abs(tmpCenter.x) >= 0.80;
+            const finalMatKind: MatKind = isBlackFront || isOuterRearFender
+              ? 'blackFront'
+              : isInnerRearFender
+                ? 'paint'
+                : matKind;
+            const finalMatKey = isBlackFront || isOuterRearFender
+              ? 'blackFront'
+              : isInnerRearFender
+                ? 'paint'
+                : matKey;
             const hasMap =
               origMat instanceof THREE.MeshStandardMaterial &&
               Boolean(origMat.map) &&
@@ -379,8 +529,8 @@ function loadJohnDeereTemplate(): Promise<JohnDeereTemplate> {
               bucket,
               isMudguard,
               geometry: gameGeo,
-              matKind,
-              matKey,
+              matKind: finalMatKind,
+              matKey: finalMatKey,
               origMaterial: origMat,
               hasMap,
               isTransparent,
@@ -640,7 +790,6 @@ export function buildJohnDeereFromGlb(
   );
 
   // Fendt & Case IH hood side plates + decals (concealing any baked John Deere text)
-  // John Deere yellow side stripes removed per user request.
   if (isFendt || isCase) {
     const decalTex = track(
       isFendt
@@ -666,6 +815,16 @@ export function buildJohnDeereFromGlb(
       cover.add(decal);
     }
   }
+
+  // Matte charcoal-black front grille / nose / front weight material
+  const matteBlackFrontMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x181a1f,
+      roughness: 0.72,
+      metalness: 0.18,
+      side: THREE.DoubleSide,
+    }),
+  );
 
   // Brand wheel rim material (untouched by body recoloring)
   const rimYellowMat = track(
@@ -783,6 +942,8 @@ export function buildJohnDeereFromGlb(
     switch (part.matKind) {
       case 'paint':
         return paintMaterial;
+      case 'blackFront':
+        return matteBlackFrontMat;
       case 'rimYellow':
         return rimYellowMat;
       case 'glass':
@@ -820,7 +981,10 @@ export function buildJohnDeereFromGlb(
     wheelRR.position.copy(tpl.wheelCenters.rr);
 
     for (const p of tpl.wheelParts.fl) addPart(wheelFL, p);
-    for (const p of tpl.wheelParts.fr) addPart(wheelFR, p);
+    const frMirror = new THREE.Group();
+    frMirror.scale.x = -1;
+    for (const p of tpl.wheelParts.fl) addPart(frMirror, p);
+    wheelFR.add(frMirror);
     for (const p of tpl.wheelParts.rl) addPart(wheelRL, p);
     for (const p of tpl.wheelParts.rr) addPart(wheelRR, p);
     // Mudguards attach to frontSteerPivots so they steer with the front wheels without spinning

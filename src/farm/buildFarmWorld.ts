@@ -3431,28 +3431,7 @@ export function buildFarmWorld(
       }
     }
 
-    // 3. grass_east (NPC MTZ-82 Belarus + Anderson RBM Round Bale Collector): lush green grass + rows of real 3D wrapped round silage bales!
-    const gEast = MAP_FIELDS.find((f) => f.id === 'grass_east');
-    if (gEast) {
-      const halfW = gEast.width * 0.5 - 6.5;
-      const halfL = gEast.length * 0.5 - 7.5;
-      const laneCount = Math.max(4, Math.floor((halfW * 2) / 9));
-      for (let li = 0; li < laneCount; li++) {
-        const lx = gEast.x - halfW + (li / Math.max(1, laneCount - 1)) * (halfW * 2);
-        for (let z = gEast.z - halfL + 6; z <= gEast.z + halfL - 6; z += 18.0) {
-          spawnWorldBale(lx, z, 0.08, 'silage_round');
-        }
-      }
-    }
-
-    // 4. grass_west (NPC YuMZ-6AKL + Krone Comprima Round Silage Baler): freshly wrapped round bales along first mowed lane!
-    const gWest = MAP_FIELDS.find((f) => f.id === 'grass_west');
-    if (gWest) {
-      const lx = gWest.x - (gWest.width * 0.5 - 8.5);
-      for (let z = gWest.z - 28; z <= gWest.z + 28; z += 14.0) {
-        spawnWorldBale(lx, z, 0, 'silage_round');
-      }
-    }
+    // Grass fields (grass_east, grass_west) start clean and uncut — mow them with the Kuhn GMD 400 mower first!
   }
 
   // Enable recording AFTER initial pre-seeded NPC fields so only player/live world edits are persisted
@@ -3544,12 +3523,26 @@ export function buildFarmWorld(
     return true;
   });
 
+  let hasLastLodPos = false;
+  let lastLodCamX = 0;
+  let lastLodCamZ = 0;
+  let lastLodLowEnd = false;
   const updateDynamicWorldLod = (camX: number, camZ: number, lowEndGl: boolean) => {
+    if (hasLastLodPos && lowEndGl === lastLodLowEnd) {
+      const dx = camX - lastLodCamX;
+      const dz = camZ - lastLodCamZ;
+      if (dx * dx + dz * dz < 36) return;
+    }
+    hasLastLodPos = true;
+    lastLodCamX = camX;
+    lastLodCamZ = camZ;
+    lastLodLowEnd = lowEndGl;
+
     updateWheatFieldLod(camX, camZ, lowEndGl);
 
     const treeChunks = worldGroup.userData.mapleTreeChunks as MapleTreeChunkEntry[] | undefined;
     if (treeChunks && treeChunks.length > 0) {
-      const maxTreeDist = lowEndGl ? 310 : 680;
+      const maxTreeDist = lowEndGl ? 240 : 620;
       const maxTreeDistSq = maxTreeDist * maxTreeDist;
       for (const ch of treeChunks) {
         const dx = ch.cx - camX;

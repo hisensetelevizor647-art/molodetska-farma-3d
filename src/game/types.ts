@@ -57,6 +57,7 @@ export type ImplementKind =
   | 'semi_trailer_lowloader'
   | 'baler_square_wheat'
   | 'baler_round_silage'
+  | 'mower_kuhn_4m'
   | 'bale_collector_square'
   | 'bale_collector_round'
   | 'livestock_trailer'

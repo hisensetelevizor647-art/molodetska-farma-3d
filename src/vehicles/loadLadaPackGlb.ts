@@ -114,6 +114,9 @@ function tuneOriginalMaterial(mat: THREE.Material | null): THREE.Material | null
       mat.color.setHex(0x1f2329);
       mat.roughness = 0.78;
       mat.metalness = 0.08;
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = 1;
+      mat.polygonOffsetUnits = 1;
     } else if (n === 'hlplastic') {
       mat.color.setHex(0x22262c);
       mat.roughness = 0.72;
@@ -498,6 +501,9 @@ export function buildLadaPackFromGlb(
       clearcoat: 0.65,
       clearcoatRoughness: 0.14,
       side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
 

@@ -106,9 +106,12 @@ export function attachMapleTreesInstanced(
 
   void loadMapleTreeTemplate()
     .then((tpl) => {
+      const activePlacements = isSoftwareGl
+        ? placements.filter((_, idx) => idx % 2 === 0)
+        : placements;
       const cellSize = 160;
       const chunks = new Map<string, MapleTreePlacement[]>();
-      for (const p of placements) {
+      for (const p of activePlacements) {
         const cx = Math.floor(p.x / cellSize);
         const cz = Math.floor(p.z / cellSize);
         const key = `${cx},${cz}`;
@@ -166,8 +169,14 @@ export function attachMapleTreesInstanced(
           leafInst.setColorAt(i, cTmp);
         }
 
+        barkInst.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+        leafInst.instanceMatrix.setUsage(THREE.StaticDrawUsage);
         barkInst.instanceMatrix.needsUpdate = true;
         leafInst.instanceMatrix.needsUpdate = true;
+        barkInst.matrixAutoUpdate = false;
+        barkInst.updateMatrix();
+        leafInst.matrixAutoUpdate = false;
+        leafInst.updateMatrix();
         if (leafInst.instanceColor) leafInst.instanceColor.needsUpdate = true;
         barkInst.computeBoundingSphere();
         leafInst.computeBoundingSphere();

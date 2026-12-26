@@ -39,7 +39,7 @@ function loadWheatClusterTemplate(): Promise<WheatClusterTemplate> {
             material =
               mat instanceof THREE.MeshStandardMaterial
                 ? mat
-                : new THREE.MeshStandardMaterial({ color: 0xe6c35a, roughness: 0.84, metalness: 0.02 });
+                : new THREE.MeshStandardMaterial({ color: 0xe6c35a, roughness: 0.84, metalness: 0 });
           }
         });
 
@@ -52,7 +52,8 @@ function loadWheatClusterTemplate(): Promise<WheatClusterTemplate> {
         const m: THREE.MeshStandardMaterial = material;
         m.side = THREE.DoubleSide;
         m.roughness = 0.84;
-        m.metalness = 0.02;
+        m.metalness = 0;
+        m.envMapIntensity = 0.2;
         m.color.setHex(0xffffff);
         m.needsUpdate = true;
 
@@ -70,28 +71,15 @@ function loadWheatClusterTemplate(): Promise<WheatClusterTemplate> {
   return templatePromise;
 }
 
-export function applyRealisticWheatToInstancedMeshes(meshes: THREE.InstancedMesh[]): void {
-  if (meshes.length === 0) return;
-  void loadWheatClusterTemplate()
-    .then((tpl) => {
-      for (const inst of meshes) {
-        inst.geometry = tpl.geometry;
-        inst.material = tpl.material;
-        inst.computeBoundingSphere();
-      }
-    })
-    .catch((err) => {
-      console.warn('[RealisticWheat] Failed to load Realistic_Wheat_Cluster.glb:', err);
-    });
-}
-
 /**
- * Dynamic per-field LOD updater:
- * - Mobile (`lowEndGl === true`): ALL visible crop fields within 480m render the lush,
- *   full-coverage 3-plane golden wheat sheaf (`cardGeo` + `cardMat` with GPU wind sway &
- *   512px mipmapped golden grain texture -> 100% visible, crisp, dense, ~60K tris/field, 120 FPS!).
- * - Desktop (`lowEndGl === false`): Near fields (<145m) use intact full Realistic_Wheat_Cluster.glb,
- *   mid fields (145..650m) use the lush 3-plane golden sheaf, far fields (>650m) hide.
+ * Dynamic per-field 3-tier LOD updater:
+ * - Tier 1 (Near): Real 3D wheat stalks (`Realistic_Wheat_Cluster.glb`) for
+ *   distEdge < 42m (mobile) / 78m (desktop). On mobile (`lowEndGl`), instance
+ *   count is scaled to ~55% of `userData.fullCount` to preserve FPS while
+ *   keeping 3D stalks visible up close.
+ * - Tier 2 (Mid): 3-plane golden wheat sheaf (`cardGeo` + `cardMat`) at 100%
+ *   count for 42..380m (mobile) / 78..560m (desktop).
+ * - Tier 3 (Far): Hidden beyond 380m (mobile) / 560m (desktop).
  */
 export function createWheatFieldLodUpdater(
   fields: WheatFieldLodEntry[],
@@ -102,13 +90,23 @@ export function createWheatFieldLodUpdater(
   let lastLowEnd = false;
   let hasCameraPos = false;
 
+  for (const f of fields) {
+    if (typeof f.inst.userData.fullCount !== 'number') {
+      f.inst.userData.fullCount = f.inst.count;
+    }
+    f.inst.castShadow = false;
+    f.inst.receiveShadow = false;
+    f.inst.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  }
+
   const applyLod = (camX: number, camZ: number, lowEndGl: boolean) => {
     lastCamX = camX;
     lastCamZ = camZ;
     lastLowEnd = lowEndGl;
     hasCameraPos = true;
 
-    const farDist = lowEndGl ? 480 : 620;
+    const farDist = lowEndGl ? 380 : 560;
+    const nearDist = lowEndGl ? 42 : 78;
 
     for (const f of fields) {
       const distEdge = Math.max(0, Math.hypot(camX - f.x, camZ - f.z) - f.radius);
@@ -117,11 +115,34 @@ export function createWheatFieldLodUpdater(
         continue;
       }
       f.inst.visible = true;
+      const fullCount =
+        typeof f.inst.userData.fullCount === 'number'
+          ? (f.inst.userData.fullCount as number)
+          : f.inst.count;
 
-      if (f.inst.geometry !== f.cardGeo) {
-        f.inst.geometry = f.cardGeo;
-        f.inst.material = f.cardMat;
-        f.inst.computeBoundingSphere();
+      if (loadedTpl && distEdge < nearDist) {
+        if (f.inst.geometry !== loadedTpl.geometry) {
+          f.inst.geometry = loadedTpl.geometry;
+          f.inst.material = loadedTpl.material;
+          f.inst.castShadow = false;
+          f.inst.receiveShadow = false;
+          f.inst.computeBoundingSphere();
+        }
+        const targetCount = lowEndGl ? Math.max(1, Math.round(fullCount * 0.55)) : fullCount;
+        if (f.inst.count !== targetCount) {
+          f.inst.count = targetCount;
+        }
+      } else {
+        if (f.inst.geometry !== f.cardGeo) {
+          f.inst.geometry = f.cardGeo;
+          f.inst.material = f.cardMat;
+          f.inst.castShadow = false;
+          f.inst.receiveShadow = false;
+          f.inst.computeBoundingSphere();
+        }
+        if (f.inst.count !== fullCount) {
+          f.inst.count = fullCount;
+        }
       }
     }
   };
@@ -130,7 +151,7 @@ export function createWheatFieldLodUpdater(
     void loadWheatClusterTemplate()
       .then((tpl) => {
         loadedTpl = tpl;
-        if (hasCameraPos && !lastLowEnd) {
+        if (hasCameraPos) {
           applyLod(lastCamX, lastCamZ, lastLowEnd);
         }
       })

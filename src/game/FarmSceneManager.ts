@@ -345,6 +345,7 @@ interface TrafficActor {
   kind: VehicleKind;
   colorHex: string;
   route: TrafficRouteKind;
+  direction: 1 | -1;
   distMeters: number;
   baseSpeedMs: number;
   busStopDwellTimer?: number;
@@ -543,8 +544,10 @@ export class FarmSceneManager {
   private isMultiplayerGuest = false;
   private remoteNpcTrafficTargets = new Map<string, SyncedNpcActor>();
   private remoteNpcWorkerTargets = new Map<string, SyncedNpcActor>();
-  private lodFrameCounter = 0;
-  private mobOptFrameCounter = 0;
+  private lastLodCamX = Number.NaN;
+  private lastLodCamZ = Number.NaN;
+  private lastLodLowEnd = false;
+  private fleetObstaclesCache: { x: number; z: number; kind: VehicleKind }[] = [];
   private exhaustSmokeTexture: THREE.CanvasTexture | null = null;
   private exhaustPuffs: {
     sprite: THREE.Sprite;
@@ -795,11 +798,11 @@ export class FarmSceneManager {
       this.isSoftwareGl
         ? 1
         : this.isMobileDevice
-          ? Math.min(window.devicePixelRatio || 1, 1.75)
-          : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.35 : 1.5),
+          ? Math.min(window.devicePixelRatio || 1, 1.2)
+          : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.2 : 1.5),
     );
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !lightweightGl;
+    this.renderer.shadowMap.enabled = !lightweightGl && !this.lowEndGl;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -812,7 +815,7 @@ export class FarmSceneManager {
 
     this.scene = new THREE.Scene();
 
-    if (!this.isSoftwareGl) {
+    if (!this.lowEndGl) {
       try {
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         const roomEnv = new RoomEnvironment();
@@ -830,13 +833,17 @@ export class FarmSceneManager {
     const aspect = width / height;
     const fov = aspect < 1 ? Math.min(76, 48 / Math.pow(aspect, 0.55)) : 48;
     this.baseCamFov = fov;
-    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, isNativeMobile ? 840 : 1180);
+    this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, this.lowEndGl ? 540 : 1180);
+    this.camera.updateProjectionMatrix();
     this.camera.position.set(INITIAL_FARMER_POSE.x + 8, 5.2, INITIAL_FARMER_POSE.z + 10);
 
-    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = this.lowEndGl ? 1 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     this.textures = createNivaTextures(maxAniso);
     this.materials = createNivaMaterials(this.textures, lightweightGl);
     this.farmWorld = buildFarmWorld(this.scene, this.textures, lightweightGl);
+    if (this.lowEndGl && this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.far = Math.min(this.scene.fog.far, 520);
+    }
 
     // 1. Playable GTA Farmer + Shared Headlight SpotLights + Pre-compiled NPC Driver/Ejection Pools
     this.initExhaustSmokePool();
@@ -1247,18 +1254,42 @@ export class FarmSceneManager {
     return this.expresswayLaneLen;
   }
 
-  private sampleTrafficRoute(route: TrafficRouteKind, dist: number) {
+  private sampleTrafficRoute(route: TrafficRouteKind, dist: number, direction: 1 | -1 = 1) {
     if (route === 'loop') {
       const lp = sampleHighwayLoop(HIGHWAY_LOOP_WAYPOINTS, dist);
-      return { ...lp, finished: false };
+      const yaw = direction === -1 ? lp.yaw + Math.PI : lp.yaw;
+      const laneOffset = 2.35;
+      return {
+        ...lp,
+        x: lp.x - Math.cos(yaw) * laneOffset,
+        z: lp.z + Math.sin(yaw) * laneOffset,
+        yaw,
+        finished: false,
+      };
     }
     if (route === 'city_loop') {
       const lp = sampleHighwayLoop(CITY_TRAFFIC_LOOP, dist);
-      return { ...lp, finished: false };
+      const yaw = direction === -1 ? lp.yaw + Math.PI : lp.yaw;
+      const laneOffset = 2.35;
+      return {
+        ...lp,
+        x: lp.x - Math.cos(yaw) * laneOffset,
+        z: lp.z + Math.sin(yaw) * laneOffset,
+        yaw,
+        finished: false,
+      };
     }
     if (route === 'city_inner') {
       const lp = sampleHighwayLoop(CITY_INNER_LOOP, dist);
-      return { ...lp, finished: false };
+      const yaw = direction === -1 ? lp.yaw + Math.PI : lp.yaw;
+      const laneOffset = 2.35;
+      return {
+        ...lp,
+        x: lp.x - Math.cos(yaw) * laneOffset,
+        z: lp.z + Math.sin(yaw) * laneOffset,
+        yaw,
+        finished: false,
+      };
     }
     const lane = EXPRESSWAY_LANES.find((l) => l.id === route) ?? EXPRESSWAY_LANES[0];
     return sampleLinearRoute(lane.points, dist);
@@ -1268,17 +1299,18 @@ export class FarmSceneManager {
     spec: { kind: VehicleKind; paintId: PaintPresetId; hex: string },
     route: TrafficRouteKind,
     distMeters: number,
+    direction: 1 | -1 = 1,
   ) {
     const rLen = this.getRouteLength(route);
     let safeDist = ((distMeters % rLen) + rLen) % rLen;
-    let sample = this.sampleTrafficRoute(route, safeDist);
+    let sample = this.sampleTrafficRoute(route, safeDist, direction);
     for (let attempt = 0; attempt < 6; attempt++) {
       const tooClose =
         this.traffic.some((t) => Math.hypot(t.x - sample.x, t.z - sample.z) < 28) ||
         this.fleet.some((f) => Math.hypot(f.pose.x - sample.x, f.pose.z - sample.z) < 22);
       if (!tooClose) break;
       safeDist = (safeDist + 48) % rLen;
-      sample = this.sampleTrafficRoute(route, safeDist);
+      sample = this.sampleTrafficRoute(route, safeDist, direction);
     }
 
     const id = `traffic_${this.nextTrafficCounter++}`;
@@ -1398,6 +1430,7 @@ export class FarmSceneManager {
       semiRig.root.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
       });
+      if (this.lowEndGl) optimizeSceneForMobileGpu(semiRig.root);
       const cargo: CargoType = this.nextTrafficCounter % 2 === 0 ? 'grain' : 'sunflower';
       semiRig.setCargo(cargo);
       semiRig.setHitched(true);
@@ -1429,6 +1462,7 @@ export class FarmSceneManager {
       kind: spec.kind,
       colorHex: spec.hex,
       route,
+      direction,
       distMeters: safeDist,
       baseSpeedMs: speedBase[spec.kind] + laneBonus,
       speedMs: speedBase[spec.kind] + laneBonus,
@@ -1457,6 +1491,7 @@ export class FarmSceneManager {
       root.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
       });
+      if (this.lowEndGl) optimizeSceneForMobileGpu(root);
     }
     t.nivaRig = rigs.nivaRig;
     t.zilRig = rigs.zilRig;
@@ -1471,6 +1506,7 @@ export class FarmSceneManager {
       semiRig.root.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
       });
+      if (this.lowEndGl) optimizeSceneForMobileGpu(semiRig.root);
       const cargo: CargoType = hash % 2 === 0 ? 'grain' : 'sunflower';
       semiRig.setCargo(cargo);
       semiRig.setHitched(true);
@@ -1503,6 +1539,10 @@ export class FarmSceneManager {
     }
     w.t25Rig = rigs.t25Rig;
     w.additionalRig = rigs.additionalRig;
+    if (this.lowEndGl) {
+      const wRoot = rigs.t25Rig?.root ?? rigs.additionalRig?.root;
+      if (wRoot) optimizeSceneForMobileGpu(wRoot);
+    }
     if (w.implementSpec && !w.attachedImplement) {
       const impSpec = w.implementSpec;
       const impRigs = this.buildImplementRigByKind(impSpec.kind, impSpec.paintId, impSpec.hex);
@@ -1537,9 +1577,8 @@ export class FarmSceneManager {
   }
 
   private spawnHighwayTraffic() {
-    // Spawn 100% of ALL road NPCs on both mobile & desktop! Mobile uses lazy on-demand
-    // rig hydration + distance culling so the whole map stays packed with live traffic at 60 FPS.
-    const keepTrafficIdx = (_idx: number) => true;
+    // Keep ~40% of ambient traffic on mobile for silky FPS & low RAM while keeping both lanes lively.
+    const keepTrafficIdx = (idx: number) => (this.lowEndGl ? idx % 5 < 2 : true);
     this.highwayTotalLen = sampleHighwayLoop(HIGHWAY_LOOP_WAYPOINTS, 0).totalLength;
     this.cityLoopTotalLen = sampleHighwayLoop(CITY_TRAFFIC_LOOP, 0).totalLength;
     this.cityInnerLoopTotalLen = sampleHighwayLoop(CITY_INNER_LOOP, 0).totalLength;
@@ -1578,7 +1617,12 @@ export class FarmSceneManager {
     ];
     citySpecs.forEach((spec, idx) => {
       if (!keepTrafficIdx(idx)) return;
-      this.spawnTrafficActorAt(spec, 'city_loop', (idx / citySpecs.length) * this.cityLoopTotalLen);
+      this.spawnTrafficActorAt(
+        spec,
+        'city_loop',
+        (idx / citySpecs.length) * this.cityLoopTotalLen,
+        idx % 2 === 0 ? 1 : -1,
+      );
     });
 
     // Inner-City Avenue, Dump Trucks ("Самоскиди") & Central Park NPC vehicles (stopping at Bus Stops!)
@@ -1607,7 +1651,12 @@ export class FarmSceneManager {
     ];
     cityInnerSpecs.forEach((spec, idx) => {
       if (!keepTrafficIdx(idx)) return;
-      this.spawnTrafficActorAt(spec, 'city_inner', (idx / cityInnerSpecs.length) * this.cityInnerLoopTotalLen);
+      this.spawnTrafficActorAt(
+        spec,
+        'city_inner',
+        (idx / cityInnerSpecs.length) * this.cityInnerLoopTotalLen,
+        idx % 2 === 0 ? 1 : -1,
+      );
     });
 
     // 7 Loop Beltway vehicles (including MAN TGX + Semi-Trailer, UAZ-452, KAMAZ, ZIL-130, MTZ-82)
@@ -1638,7 +1687,12 @@ export class FarmSceneManager {
     ];
     loopSpecs.forEach((spec, idx) => {
       if (!keepTrafficIdx(idx)) return;
-      this.spawnTrafficActorAt(spec, 'loop', (idx / loopSpecs.length) * this.highwayTotalLen);
+      this.spawnTrafficActorAt(
+        spec,
+        'loop',
+        (idx / loopSpecs.length) * this.highwayTotalLen,
+        idx % 2 === 0 ? 1 : -1,
+      );
     });
 
     // 11 Bidirectional 6-Lane Expressway vehicles driving straight through N <-> S Mountain Tunnels (including MAN TGX with semi-trailers & UAZ-452!)
@@ -4326,6 +4380,7 @@ export class FarmSceneManager {
         imp.kind === 'seeder_amazone_6m' ||
         imp.kind === 'baler_square_wheat' ||
         imp.kind === 'baler_round_silage' ||
+        imp.kind === 'mower_kuhn_4m' ||
         imp.kind === 'bale_collector_square' ||
         imp.kind === 'bale_collector_round');
 
@@ -4456,6 +4511,7 @@ export class FarmSceneManager {
         imp.kind === 'cultivator_wide_8m' ||
         imp.kind === 'baler_square_wheat' ||
         imp.kind === 'baler_round_silage' ||
+        imp.kind === 'mower_kuhn_4m' ||
         imp.kind === 'bale_collector_square' ||
         imp.kind === 'bale_collector_round' ||
         isHeaderImplement(imp.kind))
@@ -4480,7 +4536,9 @@ export class FarmSceneManager {
                     ? 'Тюкувач пшениці'
                     : imp.kind === 'baler_round_silage'
                       ? 'Тюкувач силосу'
-                      : imp.kind === 'bale_collector_square'
+                      : imp.kind === 'mower_kuhn_4m'
+                        ? 'Косарку Kuhn GMD 400'
+                        : imp.kind === 'bale_collector_square'
                         ? 'Тюкопідбирач прямокутних тюків'
                         : imp.kind === 'bale_collector_round'
                           ? 'Тюкопідбирач круглих тюків'
@@ -5093,17 +5151,21 @@ export class FarmSceneManager {
 
     this.farmWorld.updateWorld(this.elapsedSec);
 
-    if (++this.lodFrameCounter >= 12) {
-      this.lodFrameCounter = 0;
+    const dxLod = this.camera.position.x - this.lastLodCamX;
+    const dzLod = this.camera.position.z - this.lastLodCamZ;
+    if (
+      this.lastLodLowEnd !== this.lowEndGl ||
+      Number.isNaN(dxLod) ||
+      dxLod * dxLod + dzLod * dzLod > 36
+    ) {
+      this.lastLodCamX = this.camera.position.x;
+      this.lastLodCamZ = this.camera.position.z;
+      this.lastLodLowEnd = this.lowEndGl;
       this.farmWorld.updateDynamicWorldLod(
-        this.camera.position.x,
-        this.camera.position.z,
+        this.lastLodCamX,
+        this.lastLodCamZ,
         this.lowEndGl,
       );
-    }
-    if (this.lowEndGl && ++this.mobOptFrameCounter >= 90) {
-      this.mobOptFrameCounter = 0;
-      optimizeSceneForMobileGpu(this.scene);
     }
     this.stepExhaustSmoke(dt);
 
@@ -5746,7 +5808,7 @@ export class FarmSceneManager {
     const pedRefZ = this.playerMode === 'onFoot' ? this.farmerPose.z : activeVeh.pose.z;
     const pedRefSpeed = this.playerMode === 'onFoot' ? this.farmerPose.speed : activeVeh.pose.speed;
     const hornActive = this.heldKeys.has('KeyK');
-    const nearCity = pedRefX < -520;
+    const nearCity = pedRefX < (this.lowEndGl ? -640 : -520);
     this.cityPedestrians.group.visible = nearCity;
     if (nearCity) {
       this.cityPedestrians.update(dt, this.elapsedSec, pedRefX, pedRefZ, pedRefSpeed, hornActive);
@@ -5777,14 +5839,22 @@ export class FarmSceneManager {
       }
     }
 
-    const fleetObstacles = this.fleet.map((v) => ({
-      x: v.pose.x,
-      z: v.pose.z,
-      kind: v.kind,
-    }));
+    const fleetObstacles = this.fleetObstaclesCache;
+    fleetObstacles.length = this.fleet.length;
+    for (let i = 0; i < this.fleet.length; i++) {
+      const v = this.fleet[i];
+      const entry = fleetObstacles[i];
+      if (entry) {
+        entry.x = v.pose.x;
+        entry.z = v.pose.z;
+        entry.kind = v.kind;
+      } else {
+        fleetObstacles[i] = { x: v.pose.x, z: v.pose.z, kind: v.kind };
+      }
+    }
 
     let hydratedTrafficThisFrame = 0;
-    const trafficCullRadius = this.lowEndGl ? 205 : 265;
+    const trafficCullRadius = this.lowEndGl ? 165 : 265;
     const trafficCullRadiusSq = trafficCullRadius * trafficCullRadius;
 
     for (let i = 0; i < this.traffic.length; i++) {
@@ -5798,7 +5868,7 @@ export class FarmSceneManager {
         if (t.respawnCooldown <= 0) {
           t.distMeters = 0;
           t.speedMs = t.baseSpeedMs;
-          const s0 = this.sampleTrafficRoute(t.route, 0);
+          const s0 = this.sampleTrafficRoute(t.route, 0, t.direction);
           t.x = s0.x;
           t.z = s0.z;
           t.yaw = s0.yaw;
@@ -5812,11 +5882,23 @@ export class FarmSceneManager {
       }
 
       const routeLen = this.getRouteLength(t.route);
-      const otherTraffic = this.traffic.filter(
-        (other, idx) => idx !== i && other.respawnCooldown <= 0 && other.route === t.route,
-      );
+      const otherTraffic = this.traffic
+        .filter(
+          (other, idx) =>
+            idx !== i &&
+            other.respawnCooldown <= 0 &&
+            other.route === t.route &&
+            other.direction === t.direction,
+        )
+        .map((other) =>
+          t.direction === -1
+            ? { ...other, distMeters: (routeLen - other.distMeters) % routeLen }
+            : other,
+        );
+      const selfForYield =
+        t.direction === -1 ? { ...t, distMeters: (routeLen - t.distMeters) % routeLen } : t;
       const blocked = shouldTrafficVehicleYield(
-        t,
+        selfForYield,
         otherTraffic,
         fleetObstacles,
         this.farmerPose,
@@ -5869,7 +5951,7 @@ export class FarmSceneManager {
 
       const stepDist = t.speedMs * dt;
       if (t.route === 'loop' || t.route === 'city_loop' || t.route === 'city_inner') {
-        t.distMeters = (t.distMeters + stepDist) % routeLen;
+        t.distMeters = ((t.distMeters + stepDist * t.direction) % routeLen + routeLen) % routeLen;
       } else {
         t.distMeters += stepDist;
       }
@@ -5892,7 +5974,7 @@ export class FarmSceneManager {
         const wr = DRIVE_SPECS[t.kind].wheelRadius;
         t.wheelSpinRad = (t.wheelSpinRad + (t.speedMs * dt) / wr) % (Math.PI * 2);
       } else {
-        const sample = this.sampleTrafficRoute(t.route, t.distMeters);
+        const sample = this.sampleTrafficRoute(t.route, t.distMeters, t.direction);
         if (sample.finished) {
           t.respawnCooldown = 1.6;
           const rigRoot =
@@ -6040,7 +6122,7 @@ export class FarmSceneManager {
   private stepNpcFieldWorkers(dt: number) {
     const playerX = this.playerMode === 'onFoot' ? this.farmerPose.x : this.getActiveVehicle().pose.x;
     const playerZ = this.playerMode === 'onFoot' ? this.farmerPose.z : this.getActiveVehicle().pose.z;
-    const workerCullRadius = this.lowEndGl ? 225 : 380;
+    const workerCullRadius = this.lowEndGl ? 175 : 380;
     let hydratedWorkerThisFrame = 0;
 
     for (let wi = 0; wi < this.fieldWorkers.length; wi++) {
@@ -6518,11 +6600,16 @@ export class FarmSceneManager {
       const midX = imp.x - sinI * 3.2;
       const midZ = imp.z - cosI * 3.2;
       const targetKind = isSq ? 'wheat_square' : 'silage_round';
+      const altKind = isSq ? 'silage_round' : 'wheat_square';
 
       if (curBales < maxBales) {
         const picked =
-          this.farmWorld.pickupWorldBaleNear(armX, armZ, 5.2, targetKind) ||
-          this.farmWorld.pickupWorldBaleNear(midX, midZ, 5.4, targetKind);
+          this.farmWorld.pickupWorldBaleNear(armX, armZ, 5.6, targetKind) ||
+          this.farmWorld.pickupWorldBaleNear(midX, midZ, 5.8, targetKind) ||
+          this.farmWorld.pickupWorldBaleNear(av.pose.x, av.pose.z, 5.8, targetKind) ||
+          this.farmWorld.pickupWorldBaleNear(armX, armZ, 5.6, altKind) ||
+          this.farmWorld.pickupWorldBaleNear(midX, midZ, 5.8, altKind) ||
+          this.farmWorld.pickupWorldBaleNear(av.pose.x, av.pose.z, 5.8, altKind);
         if (picked) {
           const nextBales = curBales + 1;
           const cargoKind: CargoType = isSq ? 'straw_bales' : 'silage';
