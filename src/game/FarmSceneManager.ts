@@ -48,6 +48,7 @@ import { buildTillageImplement, type TillageImplementRig } from '../tractor/buil
 import { loadSavedLanguage, TRANSLATIONS } from './i18n';
 import { FarmAudioEngine } from './audio';
 import type { NpcWorldState, RemotePlayer, SyncedNpcActor, SyncedVehicleState } from './multiplayer';
+import type { PlayerSkinConfig } from './playerSkin';
 import { optimizeSceneForMobileGpu } from './mobileGlbOptimizer';
 import { startGlbPreload } from './preloadGlbModels';
 import {
@@ -530,13 +531,14 @@ export class FarmSceneManager {
     string,
     {
       group: THREE.Group;
-      bodyMesh: THREE.Mesh;
-      headMesh: THREE.Mesh;
+      farmerRig: FarmerRig;
       sprite: THREE.Sprite;
       texture: THREE.CanvasTexture;
       labelKey: string;
+      skinKey: string;
     }
   >();
+  private inMultiplayerRoom = false;
   private remoteVehicleDrivers = new Map<string, { uid: string; name: string }>();
   private isMultiplayerGuest = false;
   private remoteNpcTrafficTargets = new Map<string, SyncedNpcActor>();
@@ -8911,7 +8913,7 @@ export class FarmSceneManager {
   };
 
   public saveGameState(showToast = false) {
-    if (this.resettingSave) return;
+    if (this.resettingSave || this.inMultiplayerRoom) return;
     try {
       const safeMode: PlayerControlMode =
         this.playerMode === 'onFoot' || this.playerMode === 'exiting' ? 'onFoot' : 'driving';
@@ -9287,16 +9289,12 @@ export class FarmSceneManager {
 
   private disposeRemotePlayerActor(actor: {
     group: THREE.Group;
-    bodyMesh: THREE.Mesh;
-    headMesh: THREE.Mesh;
+    farmerRig: FarmerRig;
     sprite: THREE.Sprite;
     texture: THREE.CanvasTexture;
   }): void {
     this.scene.remove(actor.group);
-    actor.bodyMesh.geometry.dispose();
-    (actor.bodyMesh.material as THREE.Material).dispose();
-    actor.headMesh.geometry.dispose();
-    (actor.headMesh.material as THREE.Material).dispose();
+    actor.farmerRig.dispose();
     actor.texture.dispose();
     actor.sprite.material.dispose();
   }
@@ -9371,6 +9369,14 @@ export class FarmSceneManager {
     }
   }
 
+  public setMultiplayerMode(active: boolean): void {
+    this.inMultiplayerRoom = active;
+  }
+
+  public applyLocalPlayerSkin(skin: PlayerSkinConfig): void {
+    this.farmerRig.applySkin(skin);
+  }
+
   public syncRemotePlayers(players: RemotePlayer[], localUid?: string | null): void {
     const activeIds = new Set<string>();
     for (const p of players) {
@@ -9381,19 +9387,24 @@ export class FarmSceneManager {
       const labelText = p.vehicleId
         ? `🚜 ${p.name}${fleetVeh ? ` · ${fleetVeh.name.split(' ')[0]}` : ''}`
         : p.name;
+      const skinKey = p.skin
+        ? `${p.skin.hatStyle}:${p.skin.hatColor}:${p.skin.shirtColor}:${p.skin.overallsColor}:${p.skin.skinColor}:${p.skin.bootsColor}`
+        : 'default';
+
       let actor = this.remotePlayerActors.get(p.uid);
       if (!actor) {
         const group = new THREE.Group();
-        const bodyMesh = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.32, 0.95, 6, 10),
-          new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.7 }),
-        );
-        bodyMesh.position.y = 0.8;
-        const headMesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.24, 12, 12),
-          new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 }),
-        );
-        headMesh.position.y = 1.62;
+        const farmerRig = buildFarmer(this.textures, p.skin
+          ? {
+              hatStyle: p.skin.hatStyle,
+              hatHex: p.skin.hatColor,
+              shirtHex: p.skin.shirtColor,
+              overallsHex: p.skin.overallsColor,
+              skinHex: p.skin.skinColor,
+              bootsHex: p.skin.bootsColor,
+            }
+          : undefined);
+        group.add(farmerRig.root);
 
         const texture = this.createRemoteNameplateTexture(labelText);
         const spriteMat = new THREE.SpriteMaterial({
@@ -9404,24 +9415,36 @@ export class FarmSceneManager {
         const sprite = new THREE.Sprite(spriteMat);
         sprite.scale.set(4.2, 1.05, 1);
         sprite.position.y = 2.65;
+        group.add(sprite);
 
-        group.add(bodyMesh, headMesh, sprite);
         this.scene.add(group);
-        actor = { group, bodyMesh, headMesh, sprite, texture, labelKey: labelText };
+        actor = { group, farmerRig, sprite, texture, labelKey: labelText, skinKey };
         this.remotePlayerActors.set(p.uid, actor);
-      } else if (actor.labelKey !== labelText) {
-        actor.texture.dispose();
-        const nextTex = this.createRemoteNameplateTexture(labelText);
-        actor.texture = nextTex;
-        actor.sprite.material.map = nextTex;
-        actor.sprite.material.needsUpdate = true;
-        actor.labelKey = labelText;
+      } else {
+        if (actor.labelKey !== labelText) {
+          actor.texture.dispose();
+          const nextTex = this.createRemoteNameplateTexture(labelText);
+          actor.texture = nextTex;
+          actor.sprite.material.map = nextTex;
+          actor.sprite.material.needsUpdate = true;
+          actor.labelKey = labelText;
+        }
+        if (actor.skinKey !== skinKey && p.skin) {
+          actor.farmerRig.applySkin(p.skin);
+          actor.skinKey = skinKey;
+        }
       }
 
       const inVehicle = Boolean(p.vehicleId);
-      actor.bodyMesh.visible = !inVehicle;
-      actor.headMesh.visible = !inVehicle;
+      actor.farmerRig.root.visible = true;
+      updateFarmerAnimation(actor.farmerRig, {
+        mode: inVehicle ? 'seated' : 'idle',
+        walkDist: 0,
+        elapsedSec: this.elapsedSec,
+        vehicleKind: fleetVeh?.kind,
+      });
       actor.sprite.position.y = inVehicle ? 3.8 : 2.65;
+      actor.farmerRig.root.position.y = inVehicle ? 0.95 : 0;
       actor.group.position.set(p.x, p.y, p.z);
       actor.group.rotation.y = p.yaw;
     }

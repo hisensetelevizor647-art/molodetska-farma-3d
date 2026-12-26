@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { HatStyle, PlayerSkinConfig } from '../game/playerSkin';
 import type { VehicleKind } from '../game/types';
 import type { NivaTextures } from '../niva/textures';
 
@@ -16,6 +17,7 @@ export interface FarmerRig {
   legRightPivot: THREE.Group;
   shinRightPivot: THREE.Group;
   shadowDisc: THREE.Mesh;
+  applySkin: (skin: PlayerSkinConfig) => void;
   dispose: () => void;
 }
 
@@ -24,6 +26,9 @@ export interface FarmerBuildOptions {
   overallsHex?: number;
   hatHex?: number;
   hairHex?: number;
+  skinHex?: number;
+  bootsHex?: number;
+  hatStyle?: HatStyle;
   noHat?: boolean;
 }
 
@@ -42,7 +47,11 @@ export function buildFarmer(textures: NivaTextures, opts?: FarmerBuildOptions): 
   };
 
   const skinMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xe3ac84, roughness: 0.72, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({
+      color: opts?.skinHex ?? 0xe3ac84,
+      roughness: 0.72,
+      metalness: 0.02,
+    }),
   );
   const shirtMat = track(
     new THREE.MeshStandardMaterial({
@@ -62,7 +71,11 @@ export function buildFarmer(textures: NivaTextures, opts?: FarmerBuildOptions): 
     }),
   );
   const bootMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x362418, roughness: 0.78, metalness: 0.06 }),
+    new THREE.MeshStandardMaterial({
+      color: opts?.bootsHex ?? 0x362418,
+      roughness: 0.78,
+      metalness: 0.06,
+    }),
   );
   const hairMat = track(
     new THREE.MeshStandardMaterial({ color: opts?.hairHex ?? 0x422a1b, roughness: 0.85 }),
@@ -181,27 +194,62 @@ export function buildFarmer(textures: NivaTextures, opts?: FarmerBuildOptions): 
     headGroup.add(ear);
   }
 
-  if (opts?.noHat) {
-    const hairTop = new THREE.Mesh(track(new THREE.BoxGeometry(0.23, 0.075, 0.23)), hairMat);
-    hairTop.position.set(0, 0.265, -0.005);
-    hairTop.castShadow = true;
-    headGroup.add(hairTop);
-  } else {
-    // Straw Farmer Hat with brim & dark band
-    const hatCrown = new THREE.Mesh(track(new THREE.CylinderGeometry(0.12, 0.135, 0.10, 18)), strawMat);
-    hatCrown.position.set(0, 0.30, 0);
-    hatCrown.castShadow = true;
-    headGroup.add(hatCrown);
+  // Hair (shown when hatStyle === 'none')
+  const hairTop = new THREE.Mesh(track(new THREE.BoxGeometry(0.23, 0.075, 0.23)), hairMat);
+  hairTop.position.set(0, 0.265, -0.005);
+  hairTop.castShadow = true;
+  headGroup.add(hairTop);
 
-    const hatBand = new THREE.Mesh(track(new THREE.CylinderGeometry(0.132, 0.136, 0.025, 18)), shirtMat);
-    hatBand.position.set(0, 0.265, 0);
-    headGroup.add(hatBand);
+  // Straw Farmer Hat group
+  const strawHatGroup = new THREE.Group();
+  const hatCrown = new THREE.Mesh(track(new THREE.CylinderGeometry(0.12, 0.135, 0.10, 18)), strawMat);
+  hatCrown.position.set(0, 0.30, 0);
+  hatCrown.castShadow = true;
+  strawHatGroup.add(hatCrown);
+  const hatBand = new THREE.Mesh(track(new THREE.CylinderGeometry(0.132, 0.136, 0.025, 18)), shirtMat);
+  hatBand.position.set(0, 0.265, 0);
+  strawHatGroup.add(hatBand);
+  const hatBrim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.25, 0.018, 22)), strawMat);
+  hatBrim.position.set(0, 0.255, 0.01);
+  hatBrim.castShadow = true;
+  strawHatGroup.add(hatBrim);
+  headGroup.add(strawHatGroup);
 
-    const hatBrim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.25, 0.018, 22)), strawMat);
-    hatBrim.position.set(0, 0.255, 0.01);
-    hatBrim.castShadow = true;
-    headGroup.add(hatBrim);
-  }
+  // Baseball / Tractor Cap group
+  const capHatGroup = new THREE.Group();
+  const capCrown = new THREE.Mesh(track(new THREE.BoxGeometry(0.235, 0.09, 0.235)), strawMat);
+  capCrown.position.set(0, 0.285, -0.005);
+  capCrown.castShadow = true;
+  capHatGroup.add(capCrown);
+  const capVisor = new THREE.Mesh(track(new THREE.BoxGeometry(0.21, 0.02, 0.15)), strawMat);
+  capVisor.position.set(0, 0.255, 0.14);
+  capVisor.rotation.x = 0.12;
+  capVisor.castShadow = true;
+  capHatGroup.add(capVisor);
+  headGroup.add(capHatGroup);
+
+  // Safety Helmet group
+  const helmetHatGroup = new THREE.Group();
+  const helmetDome = new THREE.Mesh(
+    track(new THREE.SphereGeometry(0.155, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58)),
+    strawMat,
+  );
+  helmetDome.position.set(0, 0.24, 0);
+  helmetDome.castShadow = true;
+  helmetHatGroup.add(helmetDome);
+  const helmetRim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.175, 0.185, 0.02, 18)), strawMat);
+  helmetRim.position.set(0, 0.245, 0.01);
+  helmetHatGroup.add(helmetRim);
+  headGroup.add(helmetHatGroup);
+
+  const applyHatStyle = (style: HatStyle) => {
+    hairTop.visible = style === 'none';
+    strawHatGroup.visible = style === 'straw';
+    capHatGroup.visible = style === 'cap';
+    helmetHatGroup.visible = style === 'helmet';
+  };
+  const initialHatStyle: HatStyle = opts?.hatStyle ?? (opts?.noHat ? 'none' : 'straw');
+  applyHatStyle(initialHatStyle);
 
   // Articulated Arms
   const buildArm = (side: number) => {
@@ -285,6 +333,14 @@ export function buildFarmer(textures: NivaTextures, opts?: FarmerBuildOptions): 
     legRightPivot: rightLeg.legPivot,
     shinRightPivot: rightLeg.shinPivot,
     shadowDisc,
+    applySkin: (skin: PlayerSkinConfig) => {
+      shirtMat.color.setHex(skin.shirtColor);
+      denimMat.color.setHex(skin.overallsColor);
+      strawMat.color.setHex(skin.hatColor);
+      skinMat.color.setHex(skin.skinColor);
+      bootMat.color.setHex(skin.bootsColor);
+      applyHatStyle(skin.hatStyle);
+    },
     dispose: () => {
       for (const d of disposables) d.dispose();
     },

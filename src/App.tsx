@@ -194,6 +194,8 @@ export default function App() {
   useEffect(() => {
     const manager = managerRef.current;
     if (!manager) return;
+    manager.setMultiplayerMode(Boolean(mpSnapshot.room));
+    manager.applyLocalPlayerSkin(mpSnapshot.localSkin);
     if (hud.phase === 'playing' && mpSnapshot.room) {
       const isHost = Boolean(mpSnapshot.user && mpSnapshot.room.hostUid === mpSnapshot.user.uid);
       manager.syncRemotePlayers(mpSnapshot.players, mpSnapshot.user?.uid ?? null);
@@ -210,6 +212,7 @@ export default function App() {
     mpSnapshot.players,
     mpSnapshot.vehicles,
     mpSnapshot.npcWorld,
+    mpSnapshot.localSkin,
     mpSnapshot.user?.uid,
   ]);
 

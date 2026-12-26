@@ -27,6 +27,12 @@ import {
 } from 'firebase/database';
 import { useEffect, useState } from 'react';
 import { getFirebaseAuth, getRealtimeDb, isFirebaseConfigured } from './firebaseConfig';
+import {
+  loadSavedPlayerSkin,
+  normalizePlayerSkin,
+  savePlayerSkin,
+  type PlayerSkinConfig,
+} from './playerSkin';
 import type { TimeOfDayId } from './types';
 
 export interface MultiplayerUser {
@@ -48,6 +54,7 @@ export interface RemotePlayer {
   vehicleId: string | null;
   lastSeen: number;
   isHost: boolean;
+  skin?: PlayerSkinConfig;
 }
 
 export interface SyncedVehicleState {
@@ -109,6 +116,7 @@ export interface MultiplayerSnapshot {
   configured: boolean;
   mode: 'firebase' | 'mock';
   user: MultiplayerUser | null;
+  localSkin: PlayerSkinConfig;
   room: RoomInfo | null;
   savedRooms: SavedRoomEntry[];
   players: RemotePlayer[];
@@ -314,6 +322,7 @@ export class MultiplayerClient {
       configured,
       mode: configured ? 'firebase' : 'mock',
       user: null,
+      localSkin: loadSavedPlayerSkin(),
       room: null,
       savedRooms: loadSavedRooms(),
       players: [],
@@ -357,6 +366,35 @@ export class MultiplayerClient {
   public clearError(): void {
     if (this.snapshot.error !== null) {
       this.updateSnapshot({ error: null });
+    }
+  }
+
+  public async setLocalSkin(skin: PlayerSkinConfig): Promise<void> {
+    const normalized = normalizePlayerSkin(skin);
+    savePlayerSkin(normalized);
+    this.updateSnapshot({
+      localSkin: normalized,
+      players: this.snapshot.user
+        ? this.snapshot.players.map((p) =>
+            p.uid === this.snapshot.user?.uid ? { ...p, skin: normalized } : p,
+          )
+        : this.snapshot.players,
+    });
+
+    const { room, user } = this.snapshot;
+    if (!room || !user) {
+      return;
+    }
+    const db = getRealtimeDb();
+    if (!db || room.isMock || user.isMock) {
+      return;
+    }
+    try {
+      await update(ref(db, `rooms/${room.code}/players/${user.uid}`), {
+        skin: normalized,
+      });
+    } catch {
+      // Ignore transient sync errors
     }
   }
 
@@ -878,6 +916,7 @@ export class MultiplayerClient {
         vehicleId: state.vehicleId,
         lastSeen: now,
         isHost: room.hostUid === user.uid,
+        skin: this.snapshot.localSkin,
       } satisfies RemotePlayer);
     } catch {
       // Throttle/ignore silent sync failures
@@ -1062,6 +1101,7 @@ export class MultiplayerClient {
       vehicleId: null,
       lastSeen: Date.now(),
       isHost,
+      skin: this.snapshot.localSkin,
     };
     const playerRef = ref(db, `rooms/${roomCode}/players/${user.uid}`);
     await set(playerRef, player);
@@ -1113,6 +1153,7 @@ export class MultiplayerClient {
               vehicleId: data.vehicleId ?? null,
               lastSeen,
               isHost: Boolean(data.isHost),
+              ...(data.skin ? { skin: normalizePlayerSkin(data.skin) } : {}),
             });
           }
         }

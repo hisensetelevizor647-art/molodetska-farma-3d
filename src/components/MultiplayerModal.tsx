@@ -20,7 +20,22 @@ import {
   useMultiplayer,
   type MultiplayerClient,
 } from '../game/multiplayer';
+import {
+  BOOTS_COLORS,
+  HAT_COLORS,
+  HAT_STYLES,
+  PANTS_COLORS,
+  SHIRT_COLORS,
+  SKIN_PRESETS,
+  SKIN_TONES,
+  type HatStyle,
+  type PlayerSkinConfig,
+} from '../game/playerSkin';
 import type { TimeOfDayId } from '../game/types';
+
+function hexCss(hex: number): string {
+  return `#${hex.toString(16).padStart(6, '0')}`;
+}
 
 export interface MultiplayerModalProps {
   open: boolean;
@@ -61,6 +76,17 @@ export function MultiplayerModal({
   const [joinCode, setJoinCode] = useState('');
   const [nickname, setNickname] = useState('');
   const [copied, setCopied] = useState(false);
+  const [skinOpen, setSkinOpen] = useState(false);
+
+  const activeSkin = snapshot.localSkin;
+  const updateSkinPart = (patch: Partial<PlayerSkinConfig>) => {
+    const next: PlayerSkinConfig = {
+      ...activeSkin,
+      ...patch,
+      presetId: patch.presetId ?? 'custom',
+    };
+    void client.setLocalSkin(next);
+  };
   const [menuRoomCode, setMenuRoomCode] = useState<string | null>(null);
   const [confirmDeleteCode, setConfirmDeleteCode] = useState<string | null>(null);
 
@@ -487,6 +513,147 @@ export function MultiplayerModal({
             )}
           </div>
         )}
+        <div className="mt-3 rounded-xl border border-white/10 bg-white/5">
+          <button
+            type="button"
+            onClick={() => setSkinOpen((v) => !v)}
+            className="flex w-full cursor-pointer items-center justify-between px-3 py-2.5 text-left text-xs font-bold text-amber-200 transition hover:bg-white/5"
+          >
+            <span>🎨 Скін гравця</span>
+            <span className="text-[11px] font-medium text-slate-400">
+              {skinOpen ? 'Згорнути ▲' : 'Налаштувати ▼'}
+            </span>
+          </button>
+
+          {skinOpen && (
+            <div className="space-y-3 border-t border-white/10 p-3">
+              {/* Live Layered SVG Avatar Preview */}
+              <div className="flex items-center gap-3 rounded-lg bg-black/30 p-2.5">
+                <svg viewBox="0 0 80 120" className="h-24 w-16 shrink-0" aria-label="Попередній перегляд скіна">
+                  {/* Boots */}
+                  <rect x="21" y="98" width="16" height="14" rx="3" fill={hexCss(activeSkin.bootsColor)} />
+                  <rect x="43" y="98" width="16" height="14" rx="3" fill={hexCss(activeSkin.bootsColor)} />
+                  {/* Overalls / Legs */}
+                  <rect x="22" y="72" width="15" height="28" rx="2" fill={hexCss(activeSkin.overallsColor)} />
+                  <rect x="43" y="72" width="15" height="28" rx="2" fill={hexCss(activeSkin.overallsColor)} />
+                  {/* Shirt */}
+                  <rect x="16" y="40" width="48" height="34" rx="5" fill={hexCss(activeSkin.shirtColor)} />
+                  {/* Overall Bib & Straps */}
+                  <rect x="24" y="48" width="32" height="26" rx="2" fill={hexCss(activeSkin.overallsColor)} />
+                  <rect x="24" y="40" width="7" height="16" fill={hexCss(activeSkin.overallsColor)} />
+                  <rect x="49" y="40" width="7" height="16" fill={hexCss(activeSkin.overallsColor)} />
+                  {/* Hands */}
+                  <rect x="10" y="64" width="8" height="10" rx="2" fill={hexCss(activeSkin.skinColor)} />
+                  <rect x="62" y="64" width="8" height="10" rx="2" fill={hexCss(activeSkin.skinColor)} />
+                  {/* Head */}
+                  <rect x="24" y="16" width="32" height="24" rx="5" fill={hexCss(activeSkin.skinColor)} />
+                  {/* Eyes */}
+                  <circle cx="33" cy="27" r="2.2" fill="#1e293b" />
+                  <circle cx="47" cy="27" r="2.2" fill="#1e293b" />
+                  {/* Hat */}
+                  {activeSkin.hatStyle === 'straw' && (
+                    <>
+                      <ellipse cx="40" cy="17" rx="26" ry="5" fill={hexCss(activeSkin.hatColor)} />
+                      <rect x="24" y="7" width="32" height="10" rx="3" fill={hexCss(activeSkin.hatColor)} />
+                    </>
+                  )}
+                  {activeSkin.hatStyle === 'cap' && (
+                    <>
+                      <rect x="23" y="9" width="34" height="10" rx="4" fill={hexCss(activeSkin.hatColor)} />
+                      <rect x="23" y="15" width="40" height="4" rx="2" fill={hexCss(activeSkin.hatColor)} />
+                    </>
+                  )}
+                  {activeSkin.hatStyle === 'helmet' && (
+                    <>
+                      <path d="M21 19 A19 15 0 0 1 59 19 Z" fill={hexCss(activeSkin.hatColor)} />
+                      <rect x="18" y="17" width="44" height="4" rx="2" fill={hexCss(activeSkin.hatColor)} />
+                    </>
+                  )}
+                  {activeSkin.hatStyle === 'none' && (
+                    <rect x="24" y="13" width="32" height="6" rx="3" fill="#422a1b" />
+                  )}
+                </svg>
+
+                <div className="flex-1 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Моделі
+                  </p>
+                  <div className="flex flex-col gap-1">
+                    {SKIN_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => void client.setLocalSkin({ ...preset.skin })}
+                        className={`cursor-pointer rounded-lg border px-2 py-1 text-left text-[11px] font-semibold transition ${
+                          activeSkin.presetId === preset.id
+                            ? 'border-amber-300 bg-amber-500/20 text-amber-200'
+                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Hat Style */}
+              <div>
+                <p className="mb-1 text-[11px] font-semibold text-slate-400">Головний убір</p>
+                <div className="grid grid-cols-4 gap-1">
+                  {HAT_STYLES.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateSkinPart({ hatStyle: opt.id as HatStyle })}
+                      className={`cursor-pointer rounded-md border px-1.5 py-1 text-[10px] font-semibold transition ${
+                        activeSkin.hatStyle === opt.id
+                          ? 'border-emerald-300 bg-emerald-500/20 text-emerald-200'
+                          : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Modular Color Rows */}
+              {(
+                [
+                  { label: 'Колір шапки', key: 'hatColor', options: HAT_COLORS },
+                  { label: 'Сорочка', key: 'shirtColor', options: SHIRT_COLORS },
+                  { label: 'Комбінезон', key: 'overallsColor', options: PANTS_COLORS },
+                  { label: 'Тон шкіри', key: 'skinColor', options: SKIN_TONES },
+                  { label: 'Чоботи', key: 'bootsColor', options: BOOTS_COLORS },
+                ] as const
+              ).map(({ label, key, options }) => (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-400">{label}</span>
+                  <div className="flex gap-1.5">
+                    {options.map((c) => {
+                      const selected = activeSkin[key] === c.hex;
+                      return (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          title={c.label}
+                          aria-label={`${label}: ${c.label}`}
+                          onClick={() => updateSkinPart({ [key]: c.hex })}
+                          className={`h-5 w-5 cursor-pointer rounded-full border-2 transition ${
+                            selected ? 'scale-110 border-white shadow' : 'border-white/20 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: hexCss(c.hex) }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={onClose}
