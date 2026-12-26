@@ -395,22 +395,22 @@ export function buildGaz52FromGlb(
     return m;
   };
   for (const side of [-1, 1] as const) {
-    // Front headlights flush on Gaz52_Cabin front face (z = 3.024 @ y=1.11, x=±0.71)
+    // Front headlights flush on Gaz52_Cabin front face (z = 3.024 @ y=1.11, x=±0.818)
     const hlBezel = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.086, 0.086, 0.025, 16)).rotateX(Math.PI / 2),
       matteBlack,
     );
-    hlBezel.position.set(side * 0.71, 1.11, 3.016);
+    hlBezel.position.set(side * 0.818, 1.11, 3.016);
     tiltGroup.add(hlBezel);
-    addEmitter(new THREE.CircleGeometry(0.076, 18), headLensMat, side * 0.71, 1.11, 3.030);
-    // Front amber turn signal flush on Gaz52_Cabin front face (z = 2.995 @ y=1.28, x=±0.71)
+    addEmitter(new THREE.CircleGeometry(0.076, 18), headLensMat, side * 0.818, 1.11, 3.030);
+    // Front amber turn signal flush on Gaz52_Cabin front face (z = 3.001 @ y=1.35, x=±0.818)
     const trBezel = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.044, 0.044, 0.022, 12)).rotateX(Math.PI / 2),
       matteBlack,
     );
-    trBezel.position.set(side * 0.71, 1.28, 2.995);
+    trBezel.position.set(side * 0.818, 1.35, 2.993);
     tiltGroup.add(trBezel);
-    addEmitter(new THREE.CircleGeometry(0.036, 12), amberMat, side * 0.71, 1.28, 3.008);
+    addEmitter(new THREE.CircleGeometry(0.036, 12), amberMat, side * 0.818, 1.35, 3.008);
     // Rear taillight clusters flush on actual rear crossbeam (y=1.18..1.30, z=-3.219, x=±0.88)
     const hsg = new THREE.Mesh(track(new THREE.BoxGeometry(0.26, 0.095, 0.05)), matteBlack);
     hsg.position.set(side * 0.88, 1.21, -3.205);
@@ -567,8 +567,8 @@ export function buildGaz52FromGlb(
     const spots: THREE.SpotLight[] = [];
     for (const side of [-1, 1] as const) {
       const spot = new THREE.SpotLight(0xfff1cf, 0, 52, Math.PI / 5.4, 0.56, 1.35);
-      spot.position.set(side * 0.71, 1.11, 3.05);
-      spot.target.position.set(side * 0.74, 0.1, 19);
+      spot.position.set(side * 0.818, 1.11, 3.05);
+      spot.target.position.set(side * 0.84, 0.1, 19);
       tiltGroup.add(spot);
       tiltGroup.add(spot.target);
       spots.push(spot);
