@@ -7,6 +7,7 @@ import {
   LogOut,
   Moon,
   MoreVertical,
+  Palette,
   Plus,
   Sun,
   Sunset,
@@ -519,7 +520,10 @@ export function MultiplayerModal({
             onClick={() => setSkinOpen((v) => !v)}
             className="flex w-full cursor-pointer items-center justify-between px-3 py-2.5 text-left text-xs font-bold text-amber-200 transition hover:bg-white/5"
           >
-            <span>🎨 Скін гравця</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Palette className="h-4 w-4 text-emerald-300" />
+              Скін гравця
+            </span>
             <span className="text-[11px] font-medium text-slate-400">
               {skinOpen ? 'Згорнути ▲' : 'Налаштувати ▼'}
             </span>

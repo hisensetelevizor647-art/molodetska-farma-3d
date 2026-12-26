@@ -9385,7 +9385,7 @@ export class FarmSceneManager {
 
       const fleetVeh = p.vehicleId ? this.fleet.find((f) => f.id === p.vehicleId) : null;
       const labelText = p.vehicleId
-        ? `🚜 ${p.name}${fleetVeh ? ` · ${fleetVeh.name.split(' ')[0]}` : ''}`
+        ? `${p.name}${fleetVeh ? ` · ${fleetVeh.name.split(' ')[0]}` : ''}`
         : p.name;
       const skinKey = p.skin
         ? `${p.skin.hatStyle}:${p.skin.hatColor}:${p.skin.shirtColor}:${p.skin.overallsColor}:${p.skin.skinColor}:${p.skin.bootsColor}`

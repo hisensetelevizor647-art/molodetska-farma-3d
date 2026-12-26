@@ -144,7 +144,7 @@ function loadSavedRooms(): SavedRoomEntry[] {
           (r as SavedRoomEntry).code.length === 6,
       )
       .sort((a, b) => (b.lastJoinedAt ?? 0) - (a.lastJoinedAt ?? 0))
-      .slice(0, 12);
+      .slice(0, 100);
   } catch {
     return [];
   }
@@ -164,12 +164,12 @@ export interface QuickEmojiOption {
 }
 
 export const QUICK_EMOJIS: readonly QuickEmojiOption[] = [
-  { emoji: '👍', label: 'Клас!' },
-  { emoji: '😂', label: 'Ха-ха!' },
-  { emoji: '🚜', label: 'Поїхали!' },
-  { emoji: '🔥', label: 'Вогонь!' },
-  { emoji: '👋', label: 'Привіт!' },
-  { emoji: '❤️', label: 'Дякую!' },
+  { emoji: 'thumbs_up', label: 'Клас!' },
+  { emoji: 'laugh', label: 'Ха-ха!' },
+  { emoji: 'tractor', label: 'Поїхали!' },
+  { emoji: 'flame', label: 'Вогонь!' },
+  { emoji: 'hand_wave', label: 'Привіт!' },
+  { emoji: 'heart', label: 'Дякую!' },
 ];
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -312,6 +312,7 @@ export class MultiplayerClient {
   private unsubVehicles: Unsubscribe | null = null;
   private unsubNpcs: Unsubscribe | null = null;
   private unsubMessages: Unsubscribe | null = null;
+  private unsubUserRooms: Unsubscribe | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private pendingNickname: string | null = null;
   private mockMsgCounter = 1;
@@ -339,6 +340,7 @@ export class MultiplayerClient {
       void getRedirectResult(auth).catch(() => undefined);
       this.unsubAuth = onAuthStateChanged(auth, (user) => {
         if (!user) {
+          this.detachUserRoomsListener();
           this.updateSnapshot({ user: null, error: null });
           return;
         }
@@ -347,6 +349,7 @@ export class MultiplayerClient {
           mpUser.displayName = this.pendingNickname;
         }
         this.updateSnapshot({ user: mpUser, error: null });
+        this.attachUserRoomsListener(mpUser.uid);
       });
     }
   }
@@ -708,8 +711,11 @@ export class MultiplayerClient {
     }
 
     const db = getRealtimeDb();
-    if (db && entry?.isHost && this.snapshot.user && !this.snapshot.user.isMock) {
-      void remove(ref(db, `rooms/${code}`)).catch(() => undefined);
+    if (db && this.snapshot.user && !this.snapshot.user.isMock) {
+      void remove(ref(db, `users/${this.snapshot.user.uid}/rooms/${code}`)).catch(() => undefined);
+      if (entry?.isHost) {
+        void remove(ref(db, `rooms/${code}`)).catch(() => undefined);
+      }
     }
   }
 
@@ -722,10 +728,62 @@ export class MultiplayerClient {
     };
     const next = [entry, ...this.snapshot.savedRooms.filter((r) => r.code !== room.code)].slice(
       0,
-      12,
+      100,
     );
     persistSavedRooms(next);
     this.updateSnapshot({ savedRooms: next });
+
+    const db = getRealtimeDb();
+    const user = this.snapshot.user;
+    if (db && user && !user.isMock) {
+      void set(ref(db, `users/${user.uid}/rooms/${room.code}`), entry).catch(() => undefined);
+    }
+  }
+
+  private attachUserRoomsListener(uid: string): void {
+    this.detachUserRoomsListener();
+    const db = getRealtimeDb();
+    if (!db) return;
+    this.unsubUserRooms = onValue(ref(db, `users/${uid}/rooms`), (snap) => {
+      const merged = new Map<string, SavedRoomEntry>();
+      for (const localEntry of this.snapshot.savedRooms) {
+        merged.set(localEntry.code, localEntry);
+      }
+      const raw = snap.val() as Record<string, Partial<SavedRoomEntry>> | null;
+      const cloudCodes = new Set<string>();
+      if (raw) {
+        for (const [code, data] of Object.entries(raw)) {
+          if (!code || code.length !== 6 || !data) continue;
+          cloudCodes.add(code);
+          const cloudEntry: SavedRoomEntry = {
+            code,
+            hostUid: data.hostUid ?? uid,
+            isHost: Boolean(data.isHost),
+            lastJoinedAt: typeof data.lastJoinedAt === 'number' ? data.lastJoinedAt : Date.now(),
+          };
+          const existing = merged.get(code);
+          if (!existing || cloudEntry.lastJoinedAt >= existing.lastJoinedAt) {
+            merged.set(code, cloudEntry);
+          }
+        }
+      }
+      // Push any local-only rooms up to the user's cloud account history so all rooms follow the account
+      for (const entry of merged.values()) {
+        if (!cloudCodes.has(entry.code)) {
+          void set(ref(db, `users/${uid}/rooms/${entry.code}`), entry).catch(() => undefined);
+        }
+      }
+      const next = Array.from(merged.values())
+        .sort((a, b) => (b.lastJoinedAt ?? 0) - (a.lastJoinedAt ?? 0))
+        .slice(0, 100);
+      persistSavedRooms(next);
+      this.updateSnapshot({ savedRooms: next });
+    });
+  }
+
+  private detachUserRoomsListener(): void {
+    this.unsubUserRooms?.();
+    this.unsubUserRooms = null;
   }
 
   public async leaveRoom(): Promise<void> {

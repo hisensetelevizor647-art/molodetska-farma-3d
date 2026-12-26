@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { MessageCircle, Send, X } from 'lucide-react';
+import { Flame, Hand, Heart, MessageCircle, Send, Smile, ThumbsUp, Tractor, X } from 'lucide-react';
 import {
   QUICK_EMOJIS,
   multiplayerClient,
@@ -7,6 +7,31 @@ import {
   type ChatMessage,
   type MultiplayerClient,
 } from '../game/multiplayer';
+
+function ReactionIcon({ id, className = 'h-4 w-4' }: { id: string; className?: string }) {
+  switch (id) {
+    case 'thumbs_up':
+    case '👍':
+      return <ThumbsUp className={`${className} text-sky-300`} />;
+    case 'laugh':
+    case '😂':
+      return <Smile className={`${className} text-amber-300`} />;
+    case 'tractor':
+    case '🚜':
+      return <Tractor className={`${className} text-emerald-300`} />;
+    case 'flame':
+    case '🔥':
+      return <Flame className={`${className} text-orange-400`} />;
+    case 'hand_wave':
+    case '👋':
+      return <Hand className={`${className} text-yellow-200`} />;
+    case 'heart':
+    case '❤️':
+      return <Heart className={`${className} text-rose-400`} />;
+    default:
+      return <Smile className={`${className} text-emerald-300`} />;
+  }
+}
 
 export interface ChatWidgetProps {
   client?: MultiplayerClient;
@@ -273,7 +298,7 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
                 >
                   {msg.kind === 'emoji' && msg.emoji ? (
                     <span className="flex items-center gap-1.5">
-                      <span className="text-base leading-none">{msg.emoji}</span>
+                      <ReactionIcon id={msg.emoji} className="h-4 w-4 shrink-0" />
                       <span>{msg.text}</span>
                     </span>
                   ) : (
@@ -296,9 +321,9 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
               disabled={!canSend}
               onClick={() => handleEmoji(item.emoji, item.label)}
               title={item.label}
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 text-base transition hover:bg-white/15 disabled:opacity-40"
+              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/5 transition hover:bg-white/15 disabled:opacity-40"
             >
-              {item.emoji}
+              <ReactionIcon id={item.emoji} className="h-4 w-4" />
             </button>
           ))}
         </div>
@@ -344,8 +369,8 @@ export function ChatWidget({ client = multiplayerClient, className = '' }: ChatW
         >
           <span className="font-semibold text-emerald-300">{toast.senderName}: </span>
           {toast.kind === 'emoji' && toast.emoji ? (
-            <span>
-              <span className="text-base leading-none">{toast.emoji}</span> {toast.text}
+            <span className="inline-flex items-center gap-1">
+              <ReactionIcon id={toast.emoji} className="h-3.5 w-3.5 shrink-0" /> {toast.text}
             </span>
           ) : (
             <span className="text-slate-100">{toast.text}</span>
