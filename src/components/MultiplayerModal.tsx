@@ -6,9 +6,11 @@ import {
   LogIn,
   LogOut,
   Moon,
+  MoreVertical,
   Plus,
   Sun,
   Sunset,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -59,6 +61,8 @@ export function MultiplayerModal({
   const [joinCode, setJoinCode] = useState('');
   const [nickname, setNickname] = useState('');
   const [copied, setCopied] = useState(false);
+  const [menuRoomCode, setMenuRoomCode] = useState<string | null>(null);
+  const [confirmDeleteCode, setConfirmDeleteCode] = useState<string | null>(null);
 
   const syncedTime = snapshot.room?.timeOfDay;
   useEffect(() => {
@@ -284,6 +288,108 @@ export function MultiplayerModal({
                         : 'Увійти'}
                   </button>
                 </div>
+
+                {snapshot.savedRooms.length > 0 && (
+                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Збережені карти ({snapshot.savedRooms.length})
+                    </p>
+                    <ul className="max-h-48 space-y-1.5 overflow-y-auto">
+                      {snapshot.savedRooms.map((entry) => {
+                        const isConfirming = confirmDeleteCode === entry.code;
+                        const isMenuOpen = menuRoomCode === entry.code;
+                        return (
+                          <li
+                            key={entry.code}
+                            className="relative rounded-lg border border-white/10 bg-black/30 px-2.5 py-2 text-xs"
+                          >
+                            {isConfirming ? (
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-rose-200">
+                                  Видалити карту <span className="font-mono">{entry.code}</span>?
+                                </span>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setConfirmDeleteCode(null);
+                                      void client.deleteSavedRoom(entry.code);
+                                    }}
+                                    className="rounded-lg bg-rose-500 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-rose-400"
+                                  >
+                                    Так
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteCode(null)}
+                                    className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/20"
+                                  >
+                                    Ні
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  {entry.isHost && <Crown className="h-3.5 w-3.5 text-amber-300" />}
+                                  <span className="font-mono text-sm font-bold tracking-widest text-emerald-200">
+                                    {entry.code}
+                                  </span>
+                                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
+                                    {entry.isHost ? 'Хост' : 'Гість'}
+                                  </span>
+                                </div>
+                                <div className="relative flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={snapshot.busy}
+                                    onClick={async () => {
+                                      setMenuRoomCode(null);
+                                      const room = await client.joinRoom(entry.code);
+                                      if (room && onEnterSharedMap) {
+                                        onEnterSharedMap('join', room.code);
+                                      }
+                                    }}
+                                    className="rounded-lg bg-sky-500/90 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
+                                  >
+                                    Увійти
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Меню карти"
+                                    onClick={() =>
+                                      setMenuRoomCode((prev) =>
+                                        prev === entry.code ? null : entry.code,
+                                      )
+                                    }
+                                    className="rounded-lg p-1 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </button>
+                                  {isMenuOpen && (
+                                    <div className="absolute right-0 top-8 z-20 min-w-[120px] rounded-xl border border-white/15 bg-slate-900 p-1 shadow-xl">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setMenuRoomCode(null);
+                                          setConfirmDeleteCode(entry.code);
+                                        }}
+                                        className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Видалити
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-3">

@@ -98,11 +98,19 @@ export interface NpcWorldState {
   updatedAt: number;
 }
 
+export interface SavedRoomEntry {
+  code: string;
+  hostUid: string;
+  isHost: boolean;
+  lastJoinedAt: number;
+}
+
 export interface MultiplayerSnapshot {
   configured: boolean;
   mode: 'firebase' | 'mock';
   user: MultiplayerUser | null;
   room: RoomInfo | null;
+  savedRooms: SavedRoomEntry[];
   players: RemotePlayer[];
   vehicles: Record<string, SyncedVehicleState>;
   npcWorld: NpcWorldState | null;
@@ -110,6 +118,36 @@ export interface MultiplayerSnapshot {
   connected: boolean;
   busy: boolean;
   error: string | null;
+}
+
+const SAVED_ROOMS_STORAGE_KEY = 'molodetska_saved_rooms_v1';
+
+function loadSavedRooms(): SavedRoomEntry[] {
+  try {
+    const raw = window.localStorage.getItem(SAVED_ROOMS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (r): r is SavedRoomEntry =>
+          Boolean(r) &&
+          typeof (r as SavedRoomEntry).code === 'string' &&
+          (r as SavedRoomEntry).code.length === 6,
+      )
+      .sort((a, b) => (b.lastJoinedAt ?? 0) - (a.lastJoinedAt ?? 0))
+      .slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedRooms(rooms: SavedRoomEntry[]): void {
+  try {
+    window.localStorage.setItem(SAVED_ROOMS_STORAGE_KEY, JSON.stringify(rooms));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export interface QuickEmojiOption {
@@ -277,6 +315,7 @@ export class MultiplayerClient {
       mode: configured ? 'firebase' : 'mock',
       user: null,
       room: null,
+      savedRooms: loadSavedRooms(),
       players: [],
       vehicles: {},
       npcWorld: null,
@@ -521,6 +560,7 @@ export class MultiplayerClient {
         'Не вдалося зареєструвати гравця у кімнаті.',
       );
       this.attachRoomListeners(code);
+      this.recordSavedRoom(roomData, true);
       void this.pushSystemMessage(code, `${user.displayName} створив(ла) кімнату ${code}.`);
       this.updateSnapshot({ room: roomData, connected: true, busy: false, error: null });
       return roomData;
@@ -608,6 +648,7 @@ export class MultiplayerClient {
         'Не вдалося зареєструвати гравця у кімнаті.',
       );
       this.attachRoomListeners(code);
+      this.recordSavedRoom(roomInfo, roomInfo.hostUid === user.uid);
       void this.pushSystemMessage(code, `${user.displayName} приєднався(лася) до кімнати.`);
       this.updateSnapshot({ room: roomInfo, connected: true, busy: false, error: null });
       return roomInfo;
@@ -615,6 +656,38 @@ export class MultiplayerClient {
       this.updateSnapshot({ busy: false, error: errorMessage(err) });
       return null;
     }
+  }
+
+  public async deleteSavedRoom(rawCode: string): Promise<void> {
+    const code = normalizeRoomCode(rawCode);
+    const entry = this.snapshot.savedRooms.find((r) => r.code === code);
+    const next = this.snapshot.savedRooms.filter((r) => r.code !== code);
+    persistSavedRooms(next);
+    this.updateSnapshot({ savedRooms: next });
+
+    if (this.snapshot.room?.code === code) {
+      await this.leaveRoom();
+    }
+
+    const db = getRealtimeDb();
+    if (db && entry?.isHost && this.snapshot.user && !this.snapshot.user.isMock) {
+      void remove(ref(db, `rooms/${code}`)).catch(() => undefined);
+    }
+  }
+
+  private recordSavedRoom(room: RoomInfo, isHost: boolean): void {
+    const entry: SavedRoomEntry = {
+      code: room.code,
+      hostUid: room.hostUid,
+      isHost,
+      lastJoinedAt: Date.now(),
+    };
+    const next = [entry, ...this.snapshot.savedRooms.filter((r) => r.code !== room.code)].slice(
+      0,
+      12,
+    );
+    persistSavedRooms(next);
+    this.updateSnapshot({ savedRooms: next });
   }
 
   public async leaveRoom(): Promise<void> {

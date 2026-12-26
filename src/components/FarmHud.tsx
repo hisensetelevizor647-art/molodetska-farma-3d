@@ -23,8 +23,6 @@ import {
   IconRefresh,
   IconSaw,
   IconSettings,
-  IconSteerLeft,
-  IconSteerRight,
   IconSwitchCar,
 } from './GameIcons';
 import {
@@ -1908,9 +1906,9 @@ export function FarmHud({
                   onTouchInput({ steer: 0 });
                 }}
                 onPointerCancel={() => onTouchInput({ steer: 0 })}
-                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-white shadow-2xl active:border-amber-400 active:bg-amber-500 active:text-stone-950"
+                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-2xl font-black text-white shadow-2xl active:border-amber-400 active:bg-amber-500 active:text-stone-950"
               >
-                <IconSteerLeft className="h-9 w-9" />
+                ◀
               </button>
               <button
                 type="button"
@@ -1927,9 +1925,9 @@ export function FarmHud({
                   onTouchInput({ steer: 0 });
                 }}
                 onPointerCancel={() => onTouchInput({ steer: 0 })}
-                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-white shadow-2xl active:border-amber-400 active:bg-amber-500 active:text-stone-950"
+                className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-2xl border-2 border-white/30 bg-[#161411]/88 text-2xl font-black text-white shadow-2xl active:border-amber-400 active:bg-amber-500 active:text-stone-950"
               >
-                <IconSteerRight className="h-9 w-9" />
+                ▶
               </button>
             </div>
           </div>
