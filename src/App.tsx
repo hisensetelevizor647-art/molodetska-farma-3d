@@ -583,8 +583,8 @@ export default function App() {
             onClose={() => setTitleMultiplayerOpen(false)}
             currentTimeOfDay={hud.timeOfDay}
             onRemoteTimeOfDayChange={(tod) => managerRef.current?.setTimeOfDay(tod)}
-            onEnterSharedMap={(_mode, _roomCode) => {
-              managerRef.current?.resetForSharedMultiplayerWorld();
+            onEnterSharedMap={(mode, _roomCode) => {
+              managerRef.current?.resetForSharedMultiplayerWorld(mode === 'join');
               setTitleMultiplayerOpen(false);
               managerRef.current?.startGame('farm');
             }}

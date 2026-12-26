@@ -4908,9 +4908,13 @@ export class FarmSceneManager {
     this.emitHud();
   }
 
-  public resetForSharedMultiplayerWorld(): void {
+  public resetForSharedMultiplayerWorld(joiningExisting = false): void {
     this.resetVehicles();
-    this.showBanner('Спільна мультиплеєр-карта: техніка на стартових позиціях');
+    if (joiningExisting) {
+      this.playerMode = 'onFoot';
+    }
+    this.syncAllTransforms();
+    this.showBanner('Спільна мультиплеєр-карта: техніка синхронізована');
     this.emitHud();
   }
 
@@ -9541,8 +9545,12 @@ export class FarmSceneManager {
     this.remoteVehicleDrivers.clear();
     for (const vState of Object.values(vehicles)) {
       if (!vState || !vState.vehicleId) continue;
-      const isRemoteDriver = Boolean(vState.driverUid && vState.driverUid !== localUid);
-      if (isRemoteDriver && vState.driverUid) {
+      const isFreshDriver = Boolean(
+        vState.driverUid &&
+          vState.driverUid !== localUid &&
+          Date.now() - (vState.updatedAt || 0) < 15_000,
+      );
+      if (isFreshDriver && vState.driverUid) {
         this.remoteVehicleDrivers.set(vState.vehicleId, {
           uid: vState.driverUid,
           name: vState.driverName || 'Гравець',
@@ -9564,15 +9572,21 @@ export class FarmSceneManager {
           : (this.fleet.find((f) => f.id === vState.vehicleId) ?? null);
         if (fleetVeh && hasValidPos) {
           const dist = Math.hypot(vState.x - fleetVeh.pose.x, vState.z - fleetVeh.pose.z);
-          if (isRemoteDriver || dist > 0.25) {
-            fleetVeh.pose.x += (vState.x - fleetVeh.pose.x) * 0.55;
-            fleetVeh.pose.z += (vState.z - fleetVeh.pose.z) * 0.55;
-            let dYaw = vState.yaw - fleetVeh.pose.yaw;
-            while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-            while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-            fleetVeh.pose.yaw += dYaw * 0.55;
-            fleetVeh.pose.speed = isRemoteDriver ? vState.speed : 0;
-            if (isRemoteDriver) {
+          if (isFreshDriver || dist > 0.25) {
+            if (!isFreshDriver && dist > 6) {
+              fleetVeh.pose.x = vState.x;
+              fleetVeh.pose.z = vState.z;
+              fleetVeh.pose.yaw = vState.yaw;
+            } else {
+              fleetVeh.pose.x += (vState.x - fleetVeh.pose.x) * 0.55;
+              fleetVeh.pose.z += (vState.z - fleetVeh.pose.z) * 0.55;
+              let dYaw = vState.yaw - fleetVeh.pose.yaw;
+              while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+              while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+              fleetVeh.pose.yaw += dYaw * 0.55;
+            }
+            fleetVeh.pose.speed = isFreshDriver ? vState.speed : 0;
+            if (isFreshDriver) {
               const wr = DRIVE_SPECS[fleetVeh.kind].wheelRadius;
               fleetVeh.pose.wheelSpinRad =
                 (fleetVeh.pose.wheelSpinRad + (vState.speed * 0.08) / wr) % (Math.PI * 2);
